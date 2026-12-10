@@ -1,182 +1,191 @@
 # Event Ticket Booking System — Backend
 
-A REST API built with Node.js, Express and MongoDB for event discovery, user authentication, ticket booking and booking cancellation.
+## Overview
 
-## Requirements
+The Event Ticket Booking System backend is a REST API built with Node.js, Express.js and MongoDB. It supports user authentication, event management, ticket booking, booking cancellation and admin-only operations.
 
-- Node.js 20 or later
-- MongoDB local instance or MongoDB Atlas
-- npm
+## Technology Stack
 
-## Setup
+- Node.js
+- Express.js
+- MongoDB
+- Mongoose
+- JSON Web Tokens (JWT)
+- bcryptjs
+- Vitest
+- Supertest
+- MongoDB Memory Server
 
-1. Open the `backend` directory in a terminal.
-2. Install dependencies:
-
-   ```bash
-   npm install
-   ```
-
-3. Copy `.env.example` to `.env` and provide your own values:
-
-   ```env
-   MONGO_URI=your_mongodb_connection_string
-   JWT_SECRET=use_a_long_random_secret
-   PORT=5000
-   ```
-
-4. Start the API:
-
-   ```bash
-   npm run dev
-   ```
-
-The API runs at `http://localhost:5000`.
-
-## Tests
-
-Run the complete automated test suite:
-
-```bash
-npm test
-```
-
-Tests use Vitest, Supertest and MongoDB Memory Server. They do not require a running MongoDB server.
-
-## API response convention
-
-Successful and failed responses include a boolean `success` field and a descriptive `message` where appropriate. Protected routes require:
-
-```http
-Authorization: Bearer <JWT>
-```
-
-## Endpoints
-
-### Health
-
-| Method | Endpoint | Access |
-|---|---|---|
-| GET | `/api/health` | Public |
+## Features
 
 ### Authentication
+- User registration and login.
+- Password hashing using bcrypt.
+- JWT-based authentication.
+- Role-based authorization for admin routes.
 
-| Method | Endpoint | Access |
-|---|---|---|
-| POST | `/api/auth/register` | Public |
-| POST | `/api/auth/login` | Public |
+### Event Management
+- View all events.
+- Search events by title, description and venue.
+- Filter events by category.
+- View event details.
+- Admin-only event creation, updating and deletion.
+- Admin-only seat addition.
 
-Register body:
+### Ticket Booking
+- Authenticated users can book tickets.
+- Ticket counts must be positive integers.
+- Prevents booking past events.
+- Checks seat availability before booking.
+- Stores the ticket price at booking time.
+- Users can view their own bookings.
+- Users can cancel their own bookings before the event starts.
+- Cancelled bookings restore available seats.
 
-```json
-{
-  "name": "Example User",
-  "email": "user@example.com",
-  "password": "password123"
-}
-```
-
-Login body:
-
-```json
-{
-  "email": "user@example.com",
-  "password": "password123"
-}
-```
-
-### Events
-
-| Method | Endpoint | Access |
-|---|---|---|
-| GET | `/api/events` | Public |
-| GET | `/api/events/:id` | Public |
-| POST | `/api/events` | Admin |
-| PUT | `/api/events/:id` | Admin |
-| PATCH | `/api/events/:id/seats` | Admin |
-| DELETE | `/api/events/:id` | Admin |
-
-Event listing supports optional `search` and `category` query parameters.
-
-Create event body:
-
-```json
-{
-  "title": "Music Concert",
-  "description": "Live music",
-  "category": "Music",
-  "eventCode": "MUSIC001",
-  "date": "2027-06-15T18:00:00.000Z",
-  "venue": "City Stadium",
-  "price": 500,
-  "totalSeats": 100
-}
-```
-
-Add seats body:
-
-```json
-{
-  "seatsToAdd": 25
-}
-```
-
-Adding seats increases both `totalSeats` and `availableSeats`. Seat counts must be positive integers. Generic event updates cannot change `totalSeats`; use the dedicated add-seats endpoint.
-
-### Bookings
-
-| Method | Endpoint | Access |
-|---|---|---|
-| POST | `/api/bookings` | Authenticated user |
-| GET | `/api/bookings/my` | Authenticated user |
-| PATCH | `/api/bookings/:id/cancel` | Booking owner |
-
-Create booking body:
-
-```json
-{
-  "eventId": "valid_mongodb_object_id",
-  "ticketCount": 2
-}
-```
-
-Booking rules:
-
-- Ticket count must be a positive integer.
-- The event must exist and must not have started.
-- Sufficient seats must be available.
-- The booking stores the ticket price at booking time.
-- A user can view only their own bookings.
-- Only the booking owner can cancel it.
-- Cancellation is allowed only before the event starts.
-- Cancelling a booking restores the reserved seats.
-- A booking cannot be cancelled twice.
-
-## Security and validation notes
-
-- Passwords are hashed with bcrypt.
-- JWTs expire after one day.
-- Admin event-management routes require a valid JWT with the `admin` role.
-- MongoDB IDs and request fields are validated before database operations.
-- Event search input is escaped before being used as a regular expression.
-- Seat reservation and cancellation state changes use conditional database updates to reduce race-condition risks.
-- Keep `.env` private. Never commit database credentials or JWT secrets.
-
-## Project structure
+## Project Structure
 
 ```text
 backend/
 ├── src/
 │   ├── config/
+│   │   └── database.js
 │   ├── controllers/
+│   │   ├── authController.js
+│   │   ├── bookingController.js
+│   │   └── eventController.js
 │   ├── middleware/
+│   │   ├── authMiddleware.js
+│   │   └── roleMiddleware.js
 │   ├── models/
+│   │   ├── Booking.js
+│   │   ├── Event.js
+│   │   └── User.js
 │   ├── routes/
+│   │   ├── authRoutes.js
+│   │   ├── bookingRoutes.js
+│   │   └── eventRoutes.js
 │   ├── app.js
 │   └── server.js
 ├── tests/
 │   └── server.test.js
-├── .env                 
 ├── .env.example
-└── package.json
+├── package.json
+└── README.md
 ```
+
+## Installation and Setup
+
+### 1. Clone the repository
+
+```bash
+git clone YOUR_GITHUB_REPOSITORY_URL
+cd event-ticket-booking-system/backend
+```
+
+Replace `YOUR_GITHUB_REPOSITORY_URL` with your actual GitHub repository URL.
+
+### 2. Install dependencies
+
+```bash
+npm install
+```
+
+### 3. Configure environment variables
+
+Create a `.env` file inside the backend folder using `.env.example` as a template.
+
+```env
+MONGO_URI=your_mongodb_connection_string
+JWT_SECRET=your_long_random_secret
+PORT=5000
+FRONTEND_URL=http://localhost:5173
+```
+
+Do not commit `.env` to GitHub. It contains private configuration and credentials.
+
+### 4. Start the development server
+
+```bash
+npm run dev
+```
+
+### 5. Start the production server
+
+```bash
+npm start
+```
+
+The backend runs on:
+
+```text
+http://localhost:5000
+```
+
+## API Documentation
+
+The detailed endpoint documentation is available in:
+
+`docs/API.md`
+
+Base URL:
+
+```text
+http://localhost:5000/api
+```
+
+## Running Tests
+
+Run the automated test suite:
+
+```bash
+npm test
+```
+
+Run tests in watch mode:
+
+```bash
+npm run test:watch
+```
+
+### Test Results
+
+The backend test suite contains 49 automated tests covering:
+
+- Health check and malformed JSON handling.
+- User registration and login.
+- Authentication and authorization.
+- Event APIs.
+- Admin add-seats API.
+- Event model validation.
+- Booking and cancellation APIs.
+
+**Latest recorded result: 49 tests passed.**
+
+## Security and Validation
+
+- Passwords are stored as bcrypt hashes.
+- Protected endpoints require a valid JWT.
+- Admin endpoints use role-based authorization.
+- Registration and booking inputs are validated.
+- Event codes are unique.
+- Search input is escaped before being used in regular expressions.
+- JSON request bodies have a size limit.
+- CORS is configured using the frontend URL environment variable.
+
+## AI Usage
+
+AI tools were used as development assistance during this project for:
+
+- Understanding requirements and breaking them into smaller tasks.
+- Planning and implementing backend APIs.
+- Writing and improving automated tests.
+- Debugging errors and improving validation.
+- Reviewing code and preparing documentation.
+
+All generated and suggested code was reviewed and tested during development. The final implementation and project decisions were checked against the assessment requirements.
+
+The complete AI conversation history used during development should be preserved in the `prompts/` directory as required by the assessment. Do not replace the original conversation history with summaries.
+
+## License
+
+This project was developed as part of an assessment task.
