@@ -1,5 +1,5 @@
-
 import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
 
 export const authMiddleware = (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -11,14 +11,33 @@ export const authMiddleware = (req, res, next) => {
     });
   }
 
-  const token = authHeader.split(' ')[1];
+  const token = authHeader.slice(7).trim();
+  if (!token || !process.env.JWT_SECRET) {
+    return res.status(401).json({
+      success: false,
+      message: 'Invalid or expired token'
+    });
+  }
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    req.user = decoded;
+    if (
+      !decoded ||
+      !mongoose.Types.ObjectId.isValid(decoded.id) ||
+      !['user', 'admin'].includes(decoded.role)
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid authentication token'
+      });
+    }
 
-    next();
+    req.user = {
+      id: decoded.id,
+      role: decoded.role
+    };
+    return next();
   } catch (error) {
     return res.status(401).json({
       success: false,

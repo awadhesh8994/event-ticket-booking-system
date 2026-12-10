@@ -1,25 +1,29 @@
-
+import mongoose from 'mongoose';
 import Booking from '../models/Booking.js';
 import Event from '../models/Event.js';
 
+const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
+
 // Create a new booking
 export const createBooking = async (req, res) => {
+  const { eventId, ticketCount } = req.body;
+
+  if (!isValidId(eventId)) {
+    return res.status(400).json({
+      success: false,
+      message: 'A valid event ID is required'
+    });
+  }
+
+  if (!Number.isInteger(ticketCount) || ticketCount < 1) {
+    return res.status(400).json({
+      success: false,
+      message: 'Ticket count must be a positive integer'
+    });
+  }
+
   try {
-    const { eventId, ticketCount } = req.body;
-
-    if (
-      !eventId ||
-      !Number.isInteger(ticketCount) ||
-      ticketCount < 1
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Valid event ID and ticket count are required'
-      });
-    }
-
     const event = await Event.findById(eventId);
-
     if (!event) {
       return res.status(404).json({
         success: false,
@@ -27,26 +31,22 @@ export const createBooking = async (req, res) => {
       });
     }
 
-    if (new Date(event.date) <= new Date()) {
+    if (event.date <= new Date()) {
       return res.status(400).json({
         success: false,
         message: 'Cannot book tickets for past events'
       });
     }
 
-    // Atomically reduce available seats
+    // Atomic seat reservation prevents two requests booking the same seats.
     const updatedEvent = await Event.findOneAndUpdate(
       {
         _id: eventId,
         availableSeats: { $gte: ticketCount },
         date: { $gt: new Date() }
       },
-      {
-        $inc: { availableSeats: -ticketCount }
-      },
-      {
-        new: true
-      }
+      { $inc: { availableSeats: -ticketCount } },
+      { new: true }
     );
 
     if (!updatedEvent) {
@@ -71,15 +71,14 @@ export const createBooking = async (req, res) => {
         booking
       });
     } catch (error) {
-      // Restore seats if booking creation fails
+      // Roll back the reserved seats if the booking record cannot be saved.
       await Event.findByIdAndUpdate(eventId, {
         $inc: { availableSeats: ticketCount }
       });
-
       throw error;
     }
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Booking failed'
     });
@@ -89,19 +88,17 @@ export const createBooking = async (req, res) => {
 // Get bookings of the logged-in user
 export const getMyBookings = async (req, res) => {
   try {
-    const bookings = await Booking.find({
-      user: req.user.id
-    })
+    const bookings = await Booking.find({ user: req.user.id })
       .populate('event', 'title eventCode date venue')
       .sort({ bookingDate: -1 });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       count: bookings.length,
       bookings
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to fetch bookings'
     });
@@ -110,6 +107,13 @@ export const getMyBookings = async (req, res) => {
 
 // Cancel a booking
 export const cancelBooking = async (req, res) => {
+  if (!isValidId(req.params.id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid booking ID'
+    });
+  }
+
   try {
     const booking = await Booking.findOne({
       _id: req.params.id,
@@ -123,7 +127,7 @@ export const cancelBooking = async (req, res) => {
       });
     }
 
-    if (booking.status === 'cancelled') {
+    if (booking.status !== 'booked') {
       return res.status(400).json({
         success: false,
         message: 'Booking is already cancelled'
@@ -131,7 +135,6 @@ export const cancelBooking = async (req, res) => {
     }
 
     const event = await Event.findById(booking.event);
-
     if (!event) {
       return res.status(404).json({
         success: false,
@@ -139,26 +142,22 @@ export const cancelBooking = async (req, res) => {
       });
     }
 
-    if (new Date(event.date) <= new Date()) {
+    if (event.date <= new Date()) {
       return res.status(400).json({
         success: false,
         message: 'Cannot cancel booking after event has started'
       });
     }
 
-    // Update only if the booking is still active
+    // Only one concurrent cancellation can change booked -> cancelled.
     const cancelledBooking = await Booking.findOneAndUpdate(
       {
         _id: booking._id,
         user: req.user.id,
         status: 'booked'
       },
-      {
-        $set: { status: 'cancelled' }
-      },
-      {
-        new: true
-      }
+      { $set: { status: 'cancelled' } },
+      { new: true }
     );
 
     if (!cancelledBooking) {
@@ -168,17 +167,39 @@ export const cancelBooking = async (req, res) => {
       });
     }
 
-    await Event.findByIdAndUpdate(booking.event, {
-      $inc: { availableSeats: booking.ticketCount }
-    });
+    const restoredEvent = await Event.findOneAndUpdate(
+      {
+        _id: booking.event,
+        $expr: {
+          $lte: [
+            { $add: ['$availableSeats', booking.ticketCount] },
+            '$totalSeats'
+          ]
+        }
+      },
+      { $inc: { availableSeats: booking.ticketCount } },
+      { new: true }
+    );
 
-    res.status(200).json({
+    if (!restoredEvent) {
+      // Revert booking status if seat restoration did not succeed.
+      await Booking.findOneAndUpdate(
+        { _id: booking._id, status: 'cancelled' },
+        { $set: { status: 'booked' } }
+      );
+      return res.status(409).json({
+        success: false,
+        message: 'Could not restore event seats; cancellation was not completed'
+      });
+    }
+
+    return res.status(200).json({
       success: true,
       message: 'Booking cancelled successfully',
       booking: cancelledBooking
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Cancellation failed'
     });

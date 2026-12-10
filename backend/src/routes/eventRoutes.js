@@ -1,14 +1,12 @@
-
 import express from 'express';
-
 import {
   getEvents,
   getEventById,
   createEvent,
   updateEvent,
+  addEventSeats,
   deleteEvent
 } from '../controllers/eventController.js';
-
 import { authMiddleware } from '../middleware/authMiddleware.js';
 import { authorizeRoles } from '../middleware/roleMiddleware.js';
 
@@ -19,25 +17,14 @@ router.get('/', getEvents);
 router.get('/:id', getEventById);
 
 // Admin-only routes
-router.post(
-  '/',
+router.post('/', authMiddleware, authorizeRoles('admin'), createEvent);
+router.put('/:id', authMiddleware, authorizeRoles('admin'), updateEvent);
+router.patch(
+  '/:id/seats',
   authMiddleware,
   authorizeRoles('admin'),
-  createEvent
+  addEventSeats
 );
-
-router.put(
-  '/:id',
-  authMiddleware,
-  authorizeRoles('admin'),
-  updateEvent
-);
-
-router.delete(
-  '/:id',
-  authMiddleware,
-  authorizeRoles('admin'),
-  deleteEvent
-);
+router.delete('/:id', authMiddleware, authorizeRoles('admin'), deleteEvent);
 
 export default router;
