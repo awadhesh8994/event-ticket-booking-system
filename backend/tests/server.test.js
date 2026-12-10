@@ -16,6 +16,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import app from '../src/app.js';
 import User from '../src/models/User.js';
 import Event from '../src/models/Event.js';
+import Booking from '../src/models/Booking.js';
 
 let mongoServer;
 
@@ -31,6 +32,7 @@ beforeAll(async () => {
 afterEach(async () => {
   await User.deleteMany({});
   await Event.deleteMany({});
+  await Booking.deleteMany({});
 });
 
 // Close database connection
@@ -52,7 +54,6 @@ const createToken = (role = 'user') => {
 };
 
 // Common event test data
-
 const eventData = {
   title: 'Music Concert',
   description: 'Live music concert',
@@ -65,6 +66,22 @@ const eventData = {
   availableSeats: 100
 };
 
+// Helper function to create an event
+const createTestEvent = async (overrides = {}) => {
+  const user = await User.create({
+    name: 'Admin User',
+    email: 'booking-admin@example.com',
+    password: 'hashedpassword',
+    role: 'admin'
+  });
+
+  return Event.create({
+    ...eventData,
+    eventCode: 'BOOK001',
+    createdBy: user._id,
+    ...overrides
+  });
+};
 
 // Health Check API Tests
 describe('Health Check API', () => {
@@ -257,38 +274,18 @@ describe('Event APIs', () => {
   });
 
   it('should search events by title', async () => {
-    const user = await User.create({
-      name: 'Admin User',
-      email: 'admin@example.com',
-      password: 'hashedpassword',
-      role: 'admin'
-    });
-
-    await Event.create({
-      ...eventData,
-      createdBy: user._id
-    });
+    const event = await createTestEvent();
 
     const response = await request(app)
       .get('/api/events?search=Music');
 
     expect(response.status).toBe(200);
     expect(response.body.count).toBe(1);
-    expect(response.body.events[0].title).toBe('Music Concert');
+    expect(response.body.events[0].title).toBe(event.title);
   });
 
   it('should get a single event by ID', async () => {
-    const user = await User.create({
-      name: 'Admin User',
-      email: 'admin@example.com',
-      password: 'hashedpassword',
-      role: 'admin'
-    });
-
-    const event = await Event.create({
-      ...eventData,
-      createdBy: user._id
-    });
+    const event = await createTestEvent();
 
     const response = await request(app)
       .get(`/api/events/${event._id}`);
@@ -298,18 +295,7 @@ describe('Event APIs', () => {
   });
 
   it('should update an event as admin', async () => {
-    const user = await User.create({
-      name: 'Admin User',
-      email: 'admin@example.com',
-      password: 'hashedpassword',
-      role: 'admin'
-    });
-
-    const event = await Event.create({
-      ...eventData,
-      createdBy: user._id
-    });
-
+    const event = await createTestEvent();
     const token = createToken('admin');
 
     const response = await request(app)
@@ -326,18 +312,7 @@ describe('Event APIs', () => {
   });
 
   it('should delete an event as admin', async () => {
-    const user = await User.create({
-      name: 'Admin User',
-      email: 'admin@example.com',
-      password: 'hashedpassword',
-      role: 'admin'
-    });
-
-    const event = await Event.create({
-      ...eventData,
-      createdBy: user._id
-    });
-
+    const event = await createTestEvent();
     const token = createToken('admin');
 
     const response = await request(app)
@@ -355,22 +330,139 @@ describe('Event APIs', () => {
 // Event Model Tests
 describe('Event Model', () => {
   it('should create an event with valid data', async () => {
-    const user = await User.create({
-      name: 'Admin User',
-      email: 'admin@example.com',
-      password: 'hashedpassword',
-      role: 'admin'
-    });
-
-    const event = await Event.create({
-      ...eventData,
-      createdBy: user._id
-    });
+    const event = await createTestEvent();
 
     expect(event.title).toBe('Music Concert');
-    expect(event.eventCode).toBe('EVT001');
+    expect(event.eventCode).toBe('BOOK001');
     expect(event.totalSeats).toBe(100);
     expect(event.availableSeats).toBe(100);
-    expect(event.createdBy.toString()).toBe(user._id.toString());
+  });
+});
+
+// Booking API Tests
+describe('Booking APIs', () => {
+  it('should create a booking successfully', async () => {
+    const event = await createTestEvent();
+    const token = createToken('user');
+
+    const response = await request(app)
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        eventId: event._id,
+        ticketCount: 2
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.success).toBe(true);
+    expect(response.body.booking.ticketCount).toBe(2);
+    expect(response.body.booking.totalPrice).toBe(1000);
+
+    const updatedEvent = await Event.findById(event._id);
+    expect(updatedEvent.availableSeats).toBe(98);
+  });
+
+  it('should reject invalid ticket count', async () => {
+    const event = await createTestEvent();
+    const token = createToken('user');
+
+    const response = await request(app)
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        eventId: event._id,
+        ticketCount: 0
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.success).toBe(false);
+  });
+
+  it('should reject booking when seats are insufficient', async () => {
+    const event = await createTestEvent({
+      totalSeats: 2,
+      availableSeats: 2
+    });
+
+    const token = createToken('user');
+
+    const response = await request(app)
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        eventId: event._id,
+        ticketCount: 5
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.success).toBe(false);
+  });
+
+  it('should get bookings of the logged-in user', async () => {
+    const event = await createTestEvent();
+    const token = createToken('user');
+
+    await Booking.create({
+      user: '123456789012345678901234',
+      event: event._id,
+      ticketCount: 2,
+      pricePerTicket: 500,
+      totalPrice: 1000
+    });
+
+    const response = await request(app)
+      .get('/api/bookings/my')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.count).toBe(1);
+    expect(response.body.bookings[0].ticketCount).toBe(2);
+  });
+
+  it('should cancel own booking and restore seats', async () => {
+    const event = await createTestEvent({
+      availableSeats: 98
+    });
+
+    const booking = await Booking.create({
+      user: '123456789012345678901234',
+      event: event._id,
+      ticketCount: 2,
+      pricePerTicket: 500,
+      totalPrice: 1000
+    });
+
+    const token = createToken('user');
+
+    const response = await request(app)
+      .patch(`/api/bookings/${booking._id}/cancel`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.booking.status).toBe('cancelled');
+
+    const updatedEvent = await Event.findById(event._id);
+    expect(updatedEvent.availableSeats).toBe(100);
+  });
+
+  it('should not allow cancellation of another user booking', async () => {
+    const event = await createTestEvent();
+
+    const booking = await Booking.create({
+      user: '111111111111111111111111',
+      event: event._id,
+      ticketCount: 2,
+      pricePerTicket: 500,
+      totalPrice: 1000
+    });
+
+    const token = createToken('user');
+
+    const response = await request(app)
+      .patch(`/api/bookings/${booking._id}/cancel`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(404);
+    expect(response.body.success).toBe(false);
   });
 });

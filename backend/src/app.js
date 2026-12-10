@@ -3,6 +3,7 @@ import express from 'express';
 
 import authRoutes from './routes/authRoutes.js';
 import eventRoutes from './routes/eventRoutes.js';
+import bookingRoutes from './routes/bookingRoutes.js';
 
 const app = express();
 
@@ -15,10 +16,8 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Authentication routes
 app.use('/api/auth', authRoutes);
-
-// Event routes
 app.use('/api/events', eventRoutes);
+app.use('/api/bookings', bookingRoutes);
 
 export default app;
