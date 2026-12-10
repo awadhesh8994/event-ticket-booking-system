@@ -1,9 +1,9 @@
 
 import express from 'express';
+import authRoutes from './routes/authRoutes.js';
 
 const app = express();
 
-// Middleware to read JSON data
 app.use(express.json());
 
 // Health check API
@@ -13,5 +13,8 @@ app.get('/api/health', (req, res) => {
     message: 'Event Ticket Booking API is running'
   });
 });
+
+// Authentication routes
+app.use('/api/auth', authRoutes);
 
 export default app;
