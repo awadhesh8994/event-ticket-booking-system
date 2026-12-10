@@ -46,7 +46,7 @@ export const createBooking = async (req, res) => {
         date: { $gt: new Date() }
       },
       { $inc: { availableSeats: -ticketCount } },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!updatedEvent) {
@@ -157,7 +157,7 @@ export const cancelBooking = async (req, res) => {
         status: 'booked'
       },
       { $set: { status: 'cancelled' } },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!cancelledBooking) {
@@ -178,7 +178,7 @@ export const cancelBooking = async (req, res) => {
         }
       },
       { $inc: { availableSeats: booking.ticketCount } },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!restoredEvent) {

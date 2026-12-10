@@ -202,7 +202,7 @@ export const updateEvent = async (req, res) => {
     const event = await Event.findByIdAndUpdate(
       req.params.id,
       { $set: updates },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
 
     if (!event) {
@@ -254,7 +254,7 @@ export const addEventSeats = async (req, res) => {
           availableSeats: seatsToAdd
         }
       },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
 
     if (!event) {
