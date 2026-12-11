@@ -10,17 +10,19 @@ import {
   Trophy,
   Laptop,
   ArrowRight,
-  Menu,
-  X,
-  LogOut,
-  UserCircle,
 } from 'lucide-react'
-import { Link, Route, Routes, useNavigate } from 'react-router-dom'
+import { Route, Routes, useNavigate } from 'react-router-dom'
 import { isAxiosError } from 'axios'
+
 import { useAuth } from './context/AuthContext'
+import Navbar from './components/Navbar'
+import Footer from './components/Footer'
+
 import Login from './pages/Login'
 import Register from './pages/Register'
 import MyBookings from './pages/MyBookings'
+import AdminDashboard from './pages/AdminDashboard'
+
 import api from './services/api'
 import './App.css'
 
@@ -46,7 +48,7 @@ const categories = [
 ]
 
 function HomePage() {
-  const { user, isAuthenticated, logout } = useAuth()
+  const { isAuthenticated } = useAuth()
   const navigate = useNavigate()
 
   const [events, setEvents] = useState<Event[]>([])
@@ -54,7 +56,6 @@ function HomePage() {
   const [category, setCategory] = useState('All Events')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   const [ticketCounts, setTicketCounts] = useState<Record<string, number>>({})
   const [bookingLoading, setBookingLoading] = useState<string | null>(null)
@@ -63,7 +64,7 @@ function HomePage() {
 
   const fetchEvents = async (
     searchTerm = '',
-    selectedCategory = 'All Events'
+    selectedCategory = 'All Events',
   ) => {
     try {
       setLoading(true)
@@ -82,13 +83,13 @@ function HomePage() {
       const response = await api.get('/events', { params })
 
       const upcomingEvents = (response.data.events ?? []).filter(
-        (event: Event) => new Date(event.date) > new Date()
+        (event: Event) => new Date(event.date) > new Date(),
       )
 
       setEvents(upcomingEvents)
     } catch {
       setError(
-        'Unable to load events. Please check that the backend server is running.'
+        'Unable to load events. Please check that the backend server is running.',
       )
       setEvents([])
     } finally {
@@ -97,22 +98,17 @@ function HomePage() {
   }
 
   useEffect(() => {
-    fetchEvents()
+    void fetchEvents()
   }, [])
 
   const handleSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    fetchEvents(search, category)
+    void fetchEvents(search, category)
   }
 
   const handleCategoryChange = (selectedCategory: string) => {
     setCategory(selectedCategory)
-    fetchEvents(search, selectedCategory)
-  }
-
-  const handleLogout = () => {
-    logout()
-    navigate('/')
+    void fetchEvents(search, selectedCategory)
   }
 
   const handleBooking = async (event: Event) => {
@@ -150,7 +146,7 @@ function HomePage() {
       })
 
       setBookingMessage(
-        `Successfully booked ${ticketCount} ticket(s) for ${event.title}.`
+        `Successfully booked ${ticketCount} ticket(s) for ${event.title}.`,
       )
 
       setTicketCounts((previous) => ({
@@ -179,77 +175,10 @@ function HomePage() {
 
   return (
     <div className="app">
-      <header className="navbar">
-        <Link to="/" className="brand">
-          <span className="brand-icon">
-            <Ticket size={23} />
-          </span>
-          <span>
-            Event<span className="brand-highlight">ly</span>
-          </span>
-        </Link>
-
-        <button
-          className="mobile-menu-button"
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          aria-label="Toggle navigation"
-        >
-          {mobileMenuOpen ? <X /> : <Menu />}
-        </button>
-
-        <nav className={`nav-links ${mobileMenuOpen ? 'nav-open' : ''}`}>
-          <Link to="/" onClick={() => setMobileMenuOpen(false)}>
-            Home
-          </Link>
-          <a href="#events" onClick={() => setMobileMenuOpen(false)}>
-            Explore Events
-          </a>
-          <Link
-  to="/my-bookings"
-  className="text-sm font-semibold text-indigo-600 hover:text-indigo-800"
->
-  My Bookings
-</Link>
-          <a href="#about" onClick={() => setMobileMenuOpen(false)}>
-            About
-          </a>
-          
-        </nav>
-
-        <div className="nav-actions">
-          {isAuthenticated ? (
-            <>
-              <span className="flex items-center gap-2 text-sm font-semibold">
-                <UserCircle size={19} />
-                {user?.name}
-              </span>
-
-              <button className="login-button" onClick={handleLogout}>
-                <LogOut size={16} />
-                Log Out
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                className="login-button"
-                onClick={() => navigate('/login')}
-              >
-                Log In
-              </button>
-
-              <button
-                className="signup-button"
-                onClick={() => navigate('/register')}
-              >
-                Sign Up
-              </button>
-            </>
-          )}
-        </div>
-      </header>
+      <Navbar />
 
       <main>
+        {/* Hero Section */}
         <section className="hero-section" id="home">
           <div className="hero-content">
             <span className="eyebrow">
@@ -297,6 +226,7 @@ function HomePage() {
           </div>
         </section>
 
+        {/* Events Section */}
         <section className="events-section" id="events">
           <div className="section-heading">
             <div>
@@ -310,6 +240,7 @@ function HomePage() {
             </span>
           </div>
 
+          {/* Search */}
           <form className="search-bar" onSubmit={handleSearch}>
             <Search size={21} />
 
@@ -323,6 +254,7 @@ function HomePage() {
             <button type="submit">Search</button>
           </form>
 
+          {/* Categories */}
           <div className="category-list">
             {categories.map(({ name, icon: Icon }) => (
               <button
@@ -339,6 +271,7 @@ function HomePage() {
             ))}
           </div>
 
+          {/* Booking Messages */}
           {bookingMessage && (
             <div className="mb-5 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700">
               {bookingMessage}
@@ -351,12 +284,13 @@ function HomePage() {
             </div>
           )}
 
+          {/* Event Loading and Results */}
           {loading ? (
             <div className="message-state">Loading events...</div>
           ) : error ? (
             <div className="message-state error-state">
               {error}
-              <button onClick={() => fetchEvents(search, category)}>
+              <button onClick={() => void fetchEvents(search, category)}>
                 Try again
               </button>
             </div>
@@ -420,6 +354,7 @@ function HomePage() {
                         </span>
                       </div>
 
+                      {/* Ticket Quantity and Booking */}
                       <div className="mt-4 flex items-center gap-3">
                         <select
                           aria-label={`Ticket quantity for ${event.title}`}
@@ -437,10 +372,10 @@ function HomePage() {
                             {
                               length: Math.min(
                                 event.availableSeats,
-                                10
+                                10,
                               ),
                             },
-                            (_, index) => index + 1
+                            (_, index) => index + 1,
                           ).map((count) => (
                             <option key={count} value={count}>
                               {count} {count === 1 ? 'Ticket' : 'Tickets'}
@@ -450,7 +385,7 @@ function HomePage() {
 
                         <button
                           type="button"
-                          onClick={() => handleBooking(event)}
+                          onClick={() => void handleBooking(event)}
                           disabled={
                             isSoldOut ||
                             hasStarted ||
@@ -480,6 +415,7 @@ function HomePage() {
           )}
         </section>
 
+        {/* Bottom Banner */}
         <section className="bottom-banner" id="about">
           <div>
             <span className="eyebrow">MAKE IT HAPPEN</span>
@@ -493,22 +429,7 @@ function HomePage() {
         </section>
       </main>
 
-      <footer className="footer">
-        <Link to="/" className="brand">
-          <span className="brand-icon">
-            <Ticket size={20} />
-          </span>
-          <span>
-            Event<span className="brand-highlight">ly</span>
-          </span>
-        </Link>
-
-        <p>Discover. Experience. Remember.</p>
-
-        <span>
-          © {new Date().getFullYear()} Evently. All rights reserved.
-        </span>
-      </footer>
+      <Footer />
     </div>
   )
 }
@@ -520,6 +441,8 @@ function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/my-bookings" element={<MyBookings />} />
+      <Route path="/admin" element={<AdminDashboard />} />
+
       <Route
         path="*"
         element={
