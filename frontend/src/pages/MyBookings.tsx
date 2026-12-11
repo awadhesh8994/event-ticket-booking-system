@@ -5,8 +5,6 @@ import { CalendarDays, MapPin, Ticket, XCircle, ArrowLeft } from 'lucide-react'
 import { isAxiosError } from 'axios'
 import api from '../services/api'
 import { useAuth } from '../context/AuthContext'
-import Navbar from '../components/Navbar'
-import Footer from '../components/Footer'
 import { toast } from 'react-toastify'
 
 interface BookingEvent {
@@ -152,7 +150,6 @@ export default function MyBookings() {
 
   return (
     <div className="min-h-screen bg-canvas">
-      <Navbar />
       <div className="mx-auto max-w-5xl px-4 pb-24 pt-10 sm:px-6 lg:px-8">
         <Link
           to="/"
@@ -322,7 +319,6 @@ export default function MyBookings() {
           </div>
         )}
       </div>
-      <Footer />
     </div>
   )
 }

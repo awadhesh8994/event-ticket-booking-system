@@ -1,75 +1,103 @@
-# React + TypeScript + Vite
+# Evently Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The frontend of Evently is a responsive event ticket booking application built using React, TypeScript, Vite, and Tailwind CSS.
 
-Currently, two official plugins are available:
+## Technologies Used
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- React 19
+- TypeScript
+- Vite
+- Tailwind CSS
+- React Router
+- Axios
+- Lucide React
+- React Toastify
 
-## React Compiler
+## Features
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- User registration and login.
+- JWT-based authentication integration.
+- Browse and explore upcoming events.
+- Search events and filter by category.
+- Select ticket quantities and book events.
+- View and cancel personal bookings.
+- Admin dashboard for event management.
+- Create, update, and delete events.
+- Add seats to existing events.
+- Responsive navigation and layouts.
+- Toast notifications for user feedback.
 
-## Expanding the ESLint configuration
+## Setup Instructions
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+Navigate to the frontend directory:
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+cd frontend
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Install dependencies:
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm install
 ```
+
+Create a `.env` file and configure the backend API URL:
+
+```env
+VITE_API_URL=http://localhost:5000/api
+```
+
+Start the development server:
+
+```bash
+npm run dev
+```
+
+Build the application:
+
+```bash
+npm run build
+```
+
+## Project Structure
+
+```text
+frontend/
+├── public/
+├── src/
+│   ├── components/
+│   ├── context/
+│   ├── pages/
+│   ├── services/
+│   ├── App.tsx
+│   ├── index.css
+│   └── main.tsx
+├── package.json
+└── vite.config.ts
+```
+
+## AI Usage
+
+### My AI Usage
+
+Claude was used as an AI assistance tool during frontend development.
+
+AI assistance included:
+
+- Understanding frontend requirements and planning the React application structure.
+- Discussing component organization and routing.
+- Developing and improving UI components.
+- Implementing authentication-related frontend functionality.
+- Improving event browsing, search, filtering, and booking interfaces.
+- Debugging TypeScript and React errors.
+- Improving responsive layouts, navigation, and notification interfaces.
+
+All AI-generated suggestions were reviewed and tested during development. The final implementation was checked in the application.
+
+### Reflection
+
+Using ChatGPT helped me understand React and TypeScript implementation details, troubleshoot errors, and improve the user interface. It also helped me work through frontend tasks incrementally.
+
+I learned that AI suggestions should not be accepted blindly. They need to be understood, reviewed, and tested to ensure that the application behaves correctly.
+
+The final responsibility for the frontend implementation and verification remains mine.

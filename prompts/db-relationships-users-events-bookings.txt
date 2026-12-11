@@ -1,0 +1,333 @@
+Design the Mongoose schemas and relationships for User, Event, and Booking in the Event Ticket Booking System assessment. Show how Event references the admin/creator User, how Booking references both User and Event, which fields should be indexed (such as unique eventCode), and how totalPrice (ticketPrice at booking time $\times$ tickets) and status (confirmed or cancelled) should be modeled so historical bookings stay accurate even if an event is updated later.
+
+Worked for 5s
+Designed an assessment-based coding solution
+
+For the Incubyte Event Ticket Booking System, I recommend a three-model design using MongoDB references:
+- User creates events and makes bookings.
+- Event references the admin who created it.
+- Booking references both the user who booked and the event being booked.
+The most important design decision is that a booking must store a snapshot of the ticket price at booking time. It should not depend on the event's current price.
+
+The assessment specifically requires each successful booking to store the user, event, ticket count, total price, booking date/time, and status (confirmed or cancelled). Event Ticket Booking System Incubyte Assessment.pdf
+
+1. Relationship design
+User
+
+name · email · password · role
+1 : many
+
+createdBy
+Event
+
+name · eventCode · ticketPrice · seats
+1 : many
+
+user
+Booking
+
+tickets · pricePerTicket · totalPrice · status
+Booking also references Event through its event field.
+In database terms:
+Relationship	Meaning
+User → Event	One admin can create many events.
+User → Booking	One user can make many bookings.
+Event → Booking	One event can have many bookings.
+Booking → User	Each booking belongs to one user.
+Booking → Event	Each booking belongs to one event.
+These are references using MongoDB ObjectIds, not embedded copies of the complete documents.
+2. User schema — models/User.js
+The User model handles authentication and role-based access.
+
+import mongoose from "mongoose";
+
+const userSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true
+    },
+
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true
+    },
+
+    password: {
+      type: String,
+      required: true,
+      select: false
+    },
+
+    role: {
+      type: String,
+      enum: ["user", "admin"],
+      default: "user"
+    }
+  },
+  {
+    timestamps: true
+  }
+);
+
+// Email uniqueness is enforced by MongoDB's unique index.
+userSchema.index({ email: 1 }, { unique: true });
+
+const User = mongoose.model("User", userSchema);
+
+export default User;
+
+Why these fields?
+- email: unique, so duplicate accounts cannot be registered.
+- password: store a bcrypt hash, never a plain-text password.
+- role: controls admin-only operations such as creating and updating events.
+- timestamps: automatically adds createdAt and updatedAt.
+Important: Never allow a public registration request to set role: "admin". Assign the default role on the server.
+3. Event schema — models/Event.js
+An event belongs to the admin who created it through the createdBy reference.
+
+import mongoose from "mongoose";
+
+const eventSchema = new mongoose.Schema(
+  {
+    eventCode: {
+      type: String,
+      required: true,
+      unique: true,
+      uppercase: true,
+      trim: true
+    },
+
+    name: {
+      type: String,
+      required: true,
+      trim: true
+    },
+
+    description: {
+      type: String,
+      required: true,
+      trim: true
+    },
+
+    venue: {
+      type: String,
+      required: true,
+      trim: true
+    },
+
+    category: {
+      type: String,
+      required: true,
+      enum: [
+        "concert",
+        "conference",
+        "sports",
+        "theatre"
+      ]
+    },
+
+    date: {
+      type: Date,
+      required: true
+    },
+
+    ticketPrice: {
+      type: Number,
+      required: true,
+      min: 0,
+      validate: Number.isFinite
+    },
+
+    totalSeats: {
+      type: Number,
+      required: true,
+      min: 0,
+      validate: Number.isInteger
+    },
+
+    availableSeats: {
+      type: Number,
+      required: true,
+      min: 0,
+      validate: Number.isInteger
+    },
+
+    // Admin/User who created this event
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true
+    }
+  },
+  {
+    timestamps: true
+  }
+);
+
+// Useful indexes
+eventSchema.index({ eventCode: 1 }, { unique: true });
+eventSchema.index({ date: 1 });
+eventSchema.index({ category: 1, date: 1 });
+eventSchema.index({ venue: 1 });
+eventSchema.index({ createdBy: 1 });
+
+const Event = mongoose.model("Event", eventSchema);
+
+export default Event;
+
+How createdBy works
+
+When an admin creates an event:
+const event = await Event.create({
+  eventCode: "EVT1001",
+  name: "Music Festival",
+  description: "Live music event",
+  venue: "Lucknow",
+  category: "concert",
+  date: new Date("2027-03-15T18:00:00"),
+  ticketPrice: 1000,
+  totalSeats: 500,
+  availableSeats: 500,
+  createdBy: req.user.id
+});
+To retrieve event information along with its creator:
+const events = await Event.find()
+  .populate("createdBy", "name email");
+populate() replaces the stored ObjectId with selected information from the referenced User document.
+
+Important validation: availableSeats should never exceed totalSeats. A document-level validator can help, but your booking and add-seats service must also enforce this invariant in its database update conditions. Mongoose update operations do not automatically enforce every cross-field validation rule.
+4. Booking schema — models/Booking.js
+This is the most important schema for preserving historical booking information.
+
+import mongoose from "mongoose";
+
+const bookingSchema = new mongoose.Schema(
+  {
+    // User who made the booking
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true
+    },
+
+    // Event being booked
+    event: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Event",
+      required: true
+    },
+
+    // Number of tickets purchased
+    tickets: {
+      type: Number,
+      required: true,
+      min: 1,
+      validate: Number.isInteger,
+      immutable: true
+    },
+
+    // Snapshot of ticket price at booking time
+    pricePerTicket: {
+      type: Number,
+      required: true,
+      min: 0,
+      immutable: true
+    },
+
+    // pricePerTicket × tickets
+    totalPrice: {
+      type: Number,
+      required: true,
+      min: 0,
+      immutable: true
+    },
+
+    bookingDate: {
+      type: Date,
+      default: Date.now,
+      immutable: true
+    },
+
+    status: {
+      type: String,
+      enum: ["confirmed", "cancelled"],
+      default: "confirmed"
+    }
+  },
+  {
+    timestamps: true
+  }
+);
+
+// Efficiently retrieve a user's bookings
+bookingSchema.index({ user: 1, bookingDate: -1 });
+
+// Find bookings associated with an event
+bookingSchema.index({ event: 1, status: 1 });
+
+const Booking = mongoose.model("Booking", bookingSchema);
+
+export default Booking;
+
+Why store pricePerTicket and totalPrice?
+Suppose an event initially costs ₹1,000 per ticket.
+At booking time
+Ticket price
+₹1,000
+Tickets booked
+2
+Booking total
+₹2,000
+Stored in Booking: pricePerTicket = 1000, tickets = 2, totalPrice = 2000.
+Later, the admin changes the event price
+New event ticket price
+
+₹1,500
+Existing booking total
+₹2,000
+Historical booking remains unchanged
+The booking must not calculate its historical total using event.ticketPrice whenever it is displayed. It should use its own stored values.
+Create a booking correctly
+Calculate the snapshot using the event's current price inside the booking operation:
+const booking = await Booking.create({
+  user: req.user.id,
+  event: event._id,
+  tickets: tickets,
+  pricePerTicket: event.ticketPrice,
+  totalPrice: event.ticketPrice * tickets,
+  status: "confirmed"
+});
+In production, the event's seat reservation and booking creation should run in a MongoDB transaction. Read the event price from the event document used for that reservation, and create the booking within the same transaction. This prevents the event price or seat availability from becoming inconsistent during concurrent updates.
+5. Indexing strategy
+Indexes improve lookup performance and enforce uniqueness where required.
+Model	Index	Purpose
+User	email: 1 unique	Prevent duplicate accounts and speed up login
+Event	eventCode: 1 unique	Prevent duplicate event codes
+Event	date: 1	Retrieve upcoming events
+Event	category: 1, date: 1	Filter upcoming events by category
+Event	venue: 1	Venue-based search
+Event	createdBy: 1	Find events created by an admin
+Booking	user: 1, bookingDate: -1	Retrieve a user's booking history
+Booking	event: 1, status: 1	Find bookings by event and status
+A few important details:
+- unique: true is implemented through a MongoDB unique index. It is not a normal Mongoose validator. Ensure indexes are created in the database and handle duplicate-key error 11000.
+- Do not add a unique index on { user, event } unless the requirements explicitly prohibit a user from making multiple separate bookings for the same event.
+- For text search across event names and venues, you can add a text index if needed. MongoDB supports one text index per collection, so plan its fields together.
+6. Final relationship and field summary
+Field	Model	Type	Purpose
+createdBy	Event	ObjectId → User	Event creator/admin
+user	Booking	ObjectId → User	Customer who booked
+event	Booking	ObjectId → Event	Booked event
+tickets	Booking	Number	Number of tickets
+pricePerTicket	Booking	Number	Historical price per ticket
+totalPrice	Booking	Number	Historical booking total
+bookingDate	Booking	Date	Time booking was made
+status	Booking	String	confirmed or cancelled
+My recommendation for your assessment: Keep the three schemas separate, use ObjectId references, and store pricePerTicket as well as totalPrice in Booking. Treat tickets, pricePerTicket, totalPrice, and bookingDate as immutable historical data. Only the booking status should change from confirmed to cancelled.
+
+One final distinction: Mongoose's immutable: true is useful protection, but your controllers and services must also avoid modifying these fields. Enforce the booking rules in the service layer and use transactions for booking and cancellation so seat changes and booking records remain consistent.

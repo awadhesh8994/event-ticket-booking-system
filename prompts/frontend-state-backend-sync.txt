@@ -1,0 +1,261 @@
+I'm building search and filter controls for events (name, venue, category, date range, and price range) calling GET /api/events or GET /api/events/search. How do I manage filter state cleanly in React and avoid old/stale API responses overwriting newer search results or empty-state messages?
+
+The cleanest approach is to keep filter state, API results, and request status separate. Then use a debounced useEffect to fetch events whenever the filters change.
+
+There are two important problems to prevent:
+1. Sending an API request on every keystroke.
+2. An older, slower request returning after a newer request and replacing the latest results.
+Here's a practical pattern for your MERN Event Ticket Booking System.
+1. Keep filter state in one object
+Instead of creating separate state variables for every filter, group them together.
+const [filters, setFilters] = useState({
+  name: "",
+  venue: "",
+  category: "",
+  startDate: "",
+  endDate: "",
+  minPrice: "",
+  maxPrice: "",
+});
+Create one reusable handler:
+const handleFilterChange = (e) => {
+  const { name, value } = e.target;
+
+  setFilters((prev) => ({
+    ...prev,
+    [name]: value,
+  }));
+};
+Example inputs:
+<input
+  name="name"
+  value={filters.name}
+  onChange={handleFilterChange}
+  placeholder="Search event name"
+/>
+
+<input
+  name="venue"
+  value={filters.venue}
+  onChange={handleFilterChange}
+  placeholder="Search venue"
+/>
+
+<select
+  name="category"
+  value={filters.category}
+  onChange={handleFilterChange}
+>
+  <option value="">All Categories</option>
+  <option value="Technology">Technology</option>
+  <option value="Music">Music</option>
+  <option value="Sports">Sports</option>
+</select>
+Use the same handler for your date and price inputs.
+2. Build query parameters dynamically
+Don't send empty filters to your backend.
+const buildQueryParams = (filters) => {
+  const params = new URLSearchParams();
+
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== "") {
+      params.append(key, value);
+    }
+  });
+
+  return params.toString();
+};
+For example, if the user selects:
+- Category: Technology
+- Minimum price: 500
+- Maximum price: 2000
+The query becomes:
+/api/events/search?category=Technology&minPrice=500&maxPrice=2000
+The parameter names must match what your Express search controller expects. The names above are an example convention.
+3. Prevent stale API responses
+This is the most important part.
+
+Use:
+- AbortController to cancel the previous request.
+- A request ID to ensure only the latest request can update the UI.
+- A short debounce to avoid unnecessary requests while typing.
+Here's a reusable implementation:
+
+import { useEffect, useRef, useState } from "react";
+
+function useEvents(filters) {
+  const [events, setEvents] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const latestRequest = useRef(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const requestId = ++latestRequest.current;
+
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      setError("");
+
+      try {
+        const params = new URLSearchParams();
+
+        Object.entries(filters).forEach(([key, value]) => {
+          if (value !== "") {
+            params.append(key, value);
+          }
+        });
+
+        const hasFilters = params.toString().length > 0;
+
+        const endpoint = hasFilters
+          ? `/api/events/search?${params.toString()}`
+          : "/api/events";
+
+        const response = await fetch(endpoint, {
+          method: "GET",
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error("Failed to fetch events");
+        }
+
+        const data = await response.json();
+
+        // Ignore responses from older requests.
+        if (requestId !== latestRequest.current) return;
+
+        // Adapt this to your backend response format.
+        setEvents(data.events ?? data);
+      } catch (err) {
+        if (err.name === "AbortError") return;
+
+        if (requestId === latestRequest.current) {
+          setError(err.message || "Something went wrong");
+          setEvents([]);
+        }
+      } finally {
+        if (requestId === latestRequest.current) {
+          setLoading(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [filters]);
+
+  return { events, loading, error };
+}
+
+export default useEvents;
+
+Why this works:
+
+Imagine these requests:
+Request	Search	Response
+1	Music	Slow
+2	Technology	Fast
+3	Sports	Fast
+If request 1 finishes last, it cannot overwrite request 3 because its request ID is no longer current. The abort signal also helps cancel work that is no longer needed.
+
+One detail: keep the filters object stable between renders. In the example below, it is updated only when the user changes a filter, so it won't trigger unnecessary requests from unrelated component renders.
+4. Show loading, results, empty state and errors correctly
+Your component can use the hook like this:
+function EventsPage() {
+  const [filters, setFilters] = useState({
+    name: "",
+    venue: "",
+    category: "",
+    startDate: "",
+    endDate: "",
+    minPrice: "",
+    maxPrice: "",
+  });
+
+  const { events, loading, error } = useEvents(filters);
+
+  return (
+    <div>
+      <h1>Explore Events</h1>
+
+      {/* Your filter inputs go here */}
+
+      {loading && <p>Loading events...</p>}
+
+      {!loading && error && (
+        <p>{error}</p>
+      )}
+
+      {!loading && !error && events.length === 0 && (
+        <p>No events found. Try changing your filters.</p>
+      )}
+
+      {!loading && !error && events.length > 0 && (
+        <div>
+          {events.map((event) => (
+            <div key={event._id}>
+              <h3>{event.name}</h3>
+              <p>{event.venue}</p>
+              <p>₹{event.price}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+The key rule is: only display the empty state after a successful request has completed. An empty array while loading does not mean that no events exist.
+5. Add a clear filters button
+const clearFilters = () => {
+  setFilters({
+    name: "",
+    venue: "",
+    category: "",
+    startDate: "",
+    endDate: "",
+    minPrice: "",
+    maxPrice: "",
+  });
+};
+<button onClick={clearFilters}>
+  Clear Filters
+</button>
+This automatically triggers a fresh request to /api/events because all filters are empty.
+6. Recommended project structure
+Keep the search logic out of your page component:
+src/
+├── components/
+│   └── events/
+│       ├── EventCard.jsx
+│       ├── EventFilters.jsx
+│       └── EventList.jsx
+│
+├── hooks/
+│   └── useEvents.js
+│
+├── pages/
+│   └── EventsPage.jsx
+│
+└── services/
+    └── eventService.js
+7. Important test cases for your assessment
+Before considering search and filtering complete, test these scenarios:
+Test	Expected behaviour
+No filters	Fetch upcoming events
+Search by name	Matching events only
+Search by venue	Matching venue results
+Select category	Matching category
+Date range	Events within selected dates
+Price range	Events within selected prices
+No matching results	Show empty state
+Quickly change filters	Only latest results displayed
+Clear filters	Fetch all upcoming events
+API failure	Show error, not empty state
+Also validate date ranges and minimum/maximum prices on the backend. Frontend validation alone is not sufficient.
+
+My recommendation: use the reusable useEvents hook, a single filter object, 300 ms debounce, and AbortController plus the request ID check. This gives you a clean implementation without bringing in a state-management library just for event search.

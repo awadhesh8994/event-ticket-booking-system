@@ -1,0 +1,783 @@
+Event Ticket Booking System Incubyte Assessment.pdf
+PDF
+Create a phased implementation roadmap for the MERN Event Ticket Booking System using MongoDB, Express, React, and Node.js. Organize it into 5–6 clear phases (1. Repo & DB Setup + Auth, 2. Event CRUD & Search with TDD, 3. Booking & Cancellation Business Rules with TDD, 4. React + Tailwind SPA, 5. Testing, README & My AI Usage, 6. prompts/ Folder & Git Bundle Check). For each phase, list the goal, deliverables, TDD/commit expectations, and a 'done' check. Do not write full app code .
+
+MERN Event Ticket Booking System – Phased Implementation Roadmap
+Project: Event Ticket Booking System
+Stack: MongoDB, Express.js, React.js, Node.js, Tailwind CSS
+Approach: Test-Driven Development (TDD) – Red → Green → Refactor
+
+This roadmap follows the requirements in your Incubyte assessment PDF, including backend business rules, frontend functionality, AI transparency, Git history, and final submission requirements.
+
+Project implementation flow
+
+Phase 1 – Foundation & Authentication
+
+Phase 2 – Event CRUD & Search
+
+Phase 3 – Booking & Cancellation
+
+Phase 4 – React + Tailwind SPA
+
+Phase 5 – Testing & Documentation
+
+Phase 6 – AI Prompts & Git Bundle Check
+
+Final deliverable: Assessment-ready repository
+Phase 1: Repo & DB Setup + Authentication
+Foundation
+Goal: Establish a clean MERN project structure, connect MongoDB, and implement secure user authentication.
+
+Deliverables
+Create a fresh GitHub repository for the assessment.
+
+Initialize Node.js and Express backend.
+
+Initialize React frontend.
+
+Configure MongoDB connection.
+
+Set up environment variables (.env).
+
+Create initial models:
+
+User
+
+Event
+
+Booking
+
+Implement user registration and login.
+
+Implement JWT-based authentication middleware.
+
+Add role-based authorization (Admin/User).
+
+Password hashing using bcrypt.
+
+Required API endpoints
+
+Method
+
+Endpoint
+
+POST
+
+/api/auth/register
+
+POST
+
+/api/auth/login
+
+TDD & Commit expectations
+Write tests before implementation:
+
+Registration with valid details.
+
+Registration with duplicate email.
+
+Login with valid credentials.
+
+Login with incorrect credentials.
+
+Access protected route without token.
+
+Access protected route with valid token.
+
+Admin-only authorization.
+
+Suggested commits:
+
+test: add authentication test cases
+feat: initialize MERN project structure
+feat: connect MongoDB database
+feat: implement user registration
+feat: implement JWT login authentication
+feat: add role-based authorization
+Done check
+
+Fresh repository created.
+
+MongoDB connects successfully.
+
+User registration works.
+
+Login returns JWT.
+
+Passwords are hashed.
+
+Protected routes reject unauthorized requests.
+
+Tests pass.
+Phase 2: Event CRUD & Search with TDD
+Backend Development
+Goal: Build the event management module with admin permissions and event search functionality.
+
+Deliverables
+Implement the Event model with:
+
+Unique event ID.
+
+Unique event code.
+
+Event name.
+
+Venue.
+
+Category.
+
+Date and time.
+
+Ticket price.
+
+Available seats.
+
+Required API endpoints
+
+Method
+
+Endpoint
+
+Access
+
+POST
+
+/api/events
+
+Admin
+
+GET
+
+/api/events
+
+Authenticated
+
+GET
+
+/api/events/search
+
+Authenticated
+
+PUT
+
+/api/events/:id
+
+Admin
+
+DELETE
+
+/api/events/:id
+
+Admin
+
+Search functionality should support:
+
+Event name.
+
+Venue.
+
+Category.
+
+Date range.
+
+Price range.
+
+TDD expectations
+Write tests first for:
+
+Admin can create events.
+
+Normal user cannot create events.
+
+Duplicate event codes are rejected.
+
+Admin can update events.
+
+Updating with an existing event code is rejected.
+
+Admin can delete events.
+
+Users can view upcoming events.
+
+Search works across supported filters.
+
+Invalid event data is rejected.
+
+Suggested commits
+
+test: add event CRUD test cases
+feat: implement event creation API
+feat: implement event listing API
+feat: implement event update and delete APIs
+feat: add event search and filtering
+refactor: improve event validation and error handling
+Done check
+
+Admin can create, update and delete events.
+
+Users can view upcoming events.
+
+Duplicate event codes are prevented.
+
+Search filters work correctly.
+
+Past events are excluded from upcoming events.
+
+All event tests pass.
+Phase 3: Booking & Cancellation Business Rules with TDD
+Most Important Backend Phase
+Goal: Implement reliable ticket booking and cancellation while enforcing all assessment business rules.
+
+This phase deserves extra attention because the assessment explicitly tests booking validation, seat management, ownership and cancellation rules.
+
+Deliverables
+Implement:
+
+Ticket booking API.
+
+User-specific booking history.
+
+Booking cancellation API.
+
+Admin add-seats API.
+
+Seat availability management.
+
+Booking price calculation.
+
+Booking status management.
+
+Required API endpoints
+
+Method
+
+Endpoint
+
+POST
+
+/api/events/:id/book
+
+POST
+
+/api/events/:id/add-seats
+
+GET
+
+/api/bookings/me
+
+POST
+
+/api/bookings/:id/cancel
+
+Business rules to implement
+Rule
+
+Expected behaviour
+
+Ticket count
+
+Whole number, minimum 1
+
+Seat availability
+
+Cannot book more than available
+
+Past events
+
+Booking must be rejected
+
+Successful booking
+
+Store booking record
+
+Total price
+
+Ticket price × tickets
+
+Booking price
+
+Preserve price at booking time
+
+Cancellation
+
+Only booking owner can cancel
+
+Event start
+
+Cancellation only before event starts
+
+Double cancellation
+
+Must be rejected
+
+Seat restoration
+
+Return cancelled tickets to availability
+
+Important: Seat availability must not change when an invalid booking request is rejected. Use an atomic database update or transaction-safe approach to prevent overselling when concurrent users book tickets.
+
+TDD expectations
+Write tests before implementation:
+
+Successfully book one ticket.
+
+Successfully book multiple tickets.
+
+Reject zero tickets.
+
+Reject negative tickets.
+
+Reject decimal ticket counts.
+
+Reject booking exceeding available seats.
+
+Reject booking for past events.
+
+Verify correct total price.
+
+Verify booking history belongs to logged-in user.
+
+Reject cancellation by another user.
+
+Reject cancellation after event starts.
+
+Restore seats after cancellation.
+
+Reject double cancellation.
+
+Admin can add additional seats.
+
+Suggested commits
+
+test: add ticket booking business rule tests
+feat: implement ticket booking API
+feat: implement seat availability validation
+feat: implement booking history API
+test: add booking cancellation edge cases
+feat: implement booking cancellation
+feat: implement admin add-seats functionality
+refactor: ensure atomic seat management
+Done check
+
+Valid bookings work.
+
+Invalid bookings are rejected.
+
+Seats decrease correctly.
+
+Booking records contain all required information.
+
+Total price is calculated correctly.
+
+Users can only cancel their own bookings.
+
+Cancellation restores available seats.
+
+Double cancellation is prevented.
+
+All business-rule tests pass.
+Phase 4: React + Tailwind SPA
+Frontend Development
+Goal: Build a responsive, modern single-page application connected to the backend APIs.
+
+Deliverables
+1. Authentication pages
+
+Registration page.
+
+Login page.
+
+JWT-based session handling.
+
+2. User dashboard
+
+Display upcoming events.
+
+Event cards.
+
+Search and filtering.
+
+Event details.
+
+3. Booking functionality
+
+Ticket quantity selection.
+
+Book tickets button.
+
+Sold-out event handling.
+
+Past-event booking restrictions.
+
+4. My Bookings page
+
+Display logged-in user's bookings.
+
+Show booking status.
+
+Display ticket count and total price.
+
+Cancellation button when eligible.
+
+5. Admin dashboard
+
+Add new events.
+
+Update existing events.
+
+Delete events.
+
+Add seats to events.
+
+Suggested frontend structure
+client/
+└── src/
+    ├── components/
+    ├── pages/
+    │   ├── Login.jsx
+    │   ├── Register.jsx
+    │   ├── Dashboard.jsx
+    │   ├── EventDetails.jsx
+    │   ├── MyBookings.jsx
+    │   └── AdminDashboard.jsx
+    ├── context/
+    ├── services/
+    ├── hooks/
+    ├── layouts/
+    └── App.jsx
+TDD & commit expectations
+Frontend tests should cover:
+
+Login and registration form validation.
+
+Event list rendering.
+
+Search and filtering.
+
+Booking quantity validation.
+
+Sold-out event button disabled state.
+
+Booking history rendering.
+
+Cancellation visibility.
+
+Admin-only UI access.
+
+API error and loading states.
+
+Suggested commits:
+
+feat: setup React and Tailwind
+feat: build authentication pages
+feat: implement event dashboard
+feat: add event search and filters
+feat: implement ticket booking interface
+feat: build my bookings page
+feat: implement admin dashboard
+test: add frontend component tests
+Done check
+
+React SPA runs successfully.
+
+Tailwind styling is responsive.
+
+Authentication works with backend.
+
+Event listing and searching work.
+
+Booking interface works.
+
+My Bookings page works.
+
+Admin functionality works.
+
+UI handles loading, empty and error states.
+Phase 5: Testing, README & My AI Usage
+Quality Assurance
+Goal: Verify the entire application and prepare professional assessment documentation.
+
+Deliverables
+1. Backend testing
+
+Unit tests for services and business logic.
+
+Integration tests for REST APIs.
+
+Authentication and authorization tests.
+
+Booking and cancellation edge cases.
+
+2. Frontend testing
+
+Component tests.
+
+Form validation tests.
+
+User interaction tests.
+
+API integration tests.
+
+3. Test report
+
+Generate and save a test report showing:
+
+Total tests executed.
+
+Passed tests.
+
+Failed tests.
+
+Test coverage, where available.
+
+4. README.md
+
+Include:
+
+Section
+
+Content
+
+Project Overview
+
+What the application does
+
+Tech Stack
+
+MERN + Tailwind
+
+Features
+
+User and admin functionality
+
+Installation
+
+Backend and frontend setup
+
+Environment Variables
+
+Required configuration
+
+API Documentation
+
+Endpoints and request examples
+
+Testing
+
+Commands and test report
+
+Screenshots
+
+Final application screenshots
+
+My AI Usage
+
+AI tools, usage and reflection
+
+5. Mandatory My AI Usage section
+
+Document:
+
+Which AI tools you used.
+
+How you used AI during development.
+
+How AI helped with test cases, debugging and architecture.
+
+What you reviewed, modified and implemented yourself.
+
+Your reflection on AI's impact on development.
+
+6. AI co-author commits
+
+Whenever AI was used for a commit, add the appropriate co-author trailer after two empty lines.
+
+Example:
+
+feat: implement event booking validation
+
+Implemented booking validation and manually reviewed
+the business rules and test cases.
+
+Co-authored-by: AI Tool Name <AI@users.noreply.github.com>
+Use the actual AI tool identity and disclose usage accurately.
+
+Suggested commits
+test: complete backend integration tests
+test: add frontend component tests
+test: verify booking edge cases
+docs: add project setup instructions
+docs: add API documentation
+docs: add My AI Usage section
+docs: add application screenshots
+Done check
+
+Backend tests pass.
+
+Frontend tests pass.
+
+Test report is generated.
+
+README is complete.
+
+Screenshots are included.
+
+My AI Usage section is included.
+
+AI co-authorship is accurately documented.
+Phase 6: prompts/ Folder & Git Bundle Check
+Final Submission
+Goal: Prepare the repository for Incubyte submission and verify that all required files and Git history are included.
+
+Deliverables
+1. Create prompts folder
+
+prompts/
+├── chatgpt-session-1.md
+├── chatgpt-session-2.md
+├── copilot-session-1.md
+└── other-ai-sessions.md
+These are illustrative filenames. Include every AI session used during the assessment in the original exported format.
+
+Important:
+
+Do not summarize AI conversations.
+
+Do not edit or convert exported histories.
+
+Preserve original .md, .json, .jsonl or .txt exports.
+
+If a tool cannot export history, save a complete copy of each conversation and identify the tool.
+
+Redact credentials and personal information where necessary.
+
+2. Final repository structure
+
+event-ticket-booking-system/
+│
+├── client/
+├── server/
+├── prompts/
+├── screenshots/
+├── test-reports/
+├── README.md
+├── .gitignore
+└── package.json
+3. Final Git verification
+
+Check repository history:
+
+git status
+git log --oneline
+git branch
+
+Ensure all changes are committed.
+
+4. Create Git bundle
+
+git bundle create Awadhesh-Kumar.bundle --all
+
+5. Verify Git bundle
+
+git bundle verify Awadhesh-Kumar.bundle
+
+The assessment expects the verification to report that the bundle is okay.
+
+6. Final submission options
+
+Option 1: Public GitHub repository link.
+
+Option 2: Verified Git bundle.
+
+Remember: The assessment requires a new repository, with its first commit dated after receiving the assessment. Reusing an earlier assessment repository can lead to rejection.
+
+Suggested commits
+docs: add complete AI conversation history
+chore: finalize repository structure
+chore: verify final Git history
+chore: prepare and verify submission bundle
+Done check
+
+All AI conversations included in prompts/.
+
+README and screenshots included.
+
+No .env credentials committed.
+
+All changes committed.
+
+Fresh repository confirmed.
+
+Git bundle created.
+
+Git bundle verification successful.
+
+GitHub link or bundle ready for submission.
+Overall implementation tracker
+Use this checklist to track your progress.
+
+Project progress
+
+0%
+0 of 6 phases completed
+
+
+Phase 1 – Repo, DB & Authentication
+
+Phase 2 – Event CRUD & Search
+
+Phase 3 – Booking & Cancellation
+
+Phase 4 – React + Tailwind SPA
+
+Phase 5 – Testing & Documentation
+
+Phase 6 – Prompts & Git Bundle
+Recommended implementation order
+Priority
+
+Phase
+
+Importance
+
+1
+
+Authentication
+
+High
+
+2
+
+Event CRUD & Search
+
+High
+
+3
+
+Booking Business Rules
+
+Critical
+
+4
+
+Frontend
+
+High
+
+5
+
+Testing & README
+
+Critical
+
+6
+
+AI History & Bundle
+
+Critical
+
+My recommendation: Spend the most development and testing time on Phase 3. The booking system is not just a CRUD application. Its correctness depends on seat availability, price snapshots, booking ownership, cancellation timing and preventing overselling.
+
+Also, maintain the Red → Green → Refactor commit history throughout development rather than writing all tests at the end. This is explicitly emphasized in the Incubyte assessment (pages 2–4).
+
+Final objective: Deliver a working, tested MERN application with transparent AI usage, a meaningful Git history, complete documentation and a verified submission package.

@@ -1,0 +1,117 @@
+ I am a junior dev working on the React Tailwind frontend for the Event Ticket Booking System. Can you show me how to install and set up React Toastify cleanly in one place App.tsx and style/position the toasts so they look nice with Tailwind without cluttering my code?
+
+Absolutely! For your React + TypeScript + Tailwind frontend, the cleanest approach is to configure React Toastify once in App.tsx and then call toast functions from anywhere in your application.
+
+You won't need to repeat toast configuration in every component.
+1. Install React Toastify
+Open your frontend terminal:
+npm install react-toastify
+2. Configure everything in App.tsx
+Import ToastContainer and the Toastify CSS once.
+
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
+
+import AppRoutes from "./routes/AppRoutes";
+
+function App() {
+  return (
+    <>
+      <AppRoutes />
+
+      <ToastContainer
+        position="top-right"
+        autoClose={3000}
+        hideProgressBar={false}
+        newestOnTop
+        closeOnClick
+        pauseOnHover
+        draggable
+        theme="light"
+        toastClassName="!rounded-xl !shadow-lg !border !border-gray-200"
+        bodyClassName="!text-sm !font-medium"
+      />
+    </>
+  );
+}
+
+export default App;
+
+Why this setup?
+- position: Displays notifications in the top-right corner.
+- autoClose: Automatically dismisses after 3 seconds.
+- newestOnTop: Shows recent notifications first.
+- pauseOnHover: Prevents the toast from disappearing while the user reads it.
+- toastClassName: Adds a rounded, clean appearance.
+- bodyClassName: Makes notification text easier to read.
+3. Create a reusable toast utility
+Instead of importing and configuring Toastify repeatedly, create one utility file.
+
+File: src/utils/toast.ts
+
+import { toast } from "react-toastify";
+
+export const showToast = {
+  success: (message: string) => toast.success(message),
+
+  error: (message: string) => toast.error(message),
+
+  warning: (message: string) => toast.warning(message),
+
+  info: (message: string) => toast.info(message),
+};
+
+Now you can trigger notifications from any component.
+4. Use it in your event booking components
+For example, after a successful ticket booking:
+import { showToast } from "../utils/toast";
+
+const handleBooking = async () => {
+  try {
+    // Call your booking API here
+
+    showToast.success("Tickets booked successfully!");
+  } catch (error) {
+    showToast.error("Booking failed. Please try again.");
+  }
+};
+For other actions:
+showToast.success("Event created successfully!");
+
+showToast.error("Unable to delete event.");
+
+showToast.warning("Please select at least one ticket.");
+
+showToast.info("Your booking is being processed.");
+5. Suggested toast messages for your project
+Action	Notification
+Login	Welcome back!
+Registration	Account created successfully!
+Event booking	Tickets booked successfully!
+Cancellation	Booking cancelled successfully!
+Create event	Event created successfully!
+Update event	Event updated successfully!
+Delete event	Event deleted successfully!
+Add seats	Seats added successfully!
+API failure	Something went wrong. Please try again.
+6. Suggested folder structure
+src/
+├── components/
+├── pages/
+├── context/
+├── services/
+├── utils/
+│   └── toast.ts
+├── routes/
+│   └── AppRoutes.tsx
+├── App.tsx
+└── main.tsx
+Design recommendation
+
+Suggested notification appearance
+Tickets booked successfully!
+Top-right · 3 seconds · Rounded corners
+Keep notifications short, consistent and non-blocking. Avoid showing multiple duplicate toasts for the same failed API request.
+One important tip: Don't put <ToastContainer /> inside individual pages or components. Keep it in App.tsx so notifications work consistently across login, events, bookings and admin pages.
+
+That's all you need for a clean, centralized toast notification system.

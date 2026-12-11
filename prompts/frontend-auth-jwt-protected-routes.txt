@@ -1,0 +1,341 @@
+I'm not sure how to guard pages and buttons in React when some actions are only for logged-in users (like booking or viewing My Bookings) and some are only for admins (like creating/editing/deleting events or adding seats). Can you show me a simple protected route / role-check pattern in plain English?
+Think of it this way: Protected Routes control who can open a page, while Role Checks control who can see or use a particular feature.
+
+For your Event Ticket Booking System, you have two roles:
+
+user – can browse events, book tickets, view their bookings and cancel their own bookings.
+
+admin – can create events, edit events, delete events and add seats. Admins can also use normal user features if your application allows it.
+
+Let's implement this in three simple steps.
+
+1. First understand the access rules
+Page / Action
+
+Guest
+
+User
+
+Admin
+
+View events
+
+
+
+
+Book tickets
+
+
+
+
+My Bookings
+
+
+
+
+Create event
+
+
+
+
+Edit event
+
+
+
+
+Delete event
+
+
+
+
+Add seats
+
+
+
+
+2. Create a ProtectedRoute component
+Imagine someone tries to open /my-bookings.
+
+Your application should ask:
+
+Is authentication still loading?
+
+Is the user logged in?
+
+If not, redirect them to login.
+
+If yes, allow access.
+
+components/auth/ProtectedRoute.jsx
+
+
+import { Navigate, Outlet } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
+
+export default function ProtectedRoute() {
+  const { isAuthenticated, loading } = useAuth();
+
+  if (loading) {
+    return <p>Checking login...</p>;
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <Outlet />;
+}
+
+In plain English:
+
+loading: Wait until authentication is checked.
+
+isAuthenticated: Check whether the user is logged in.
+
+Navigate: Send unauthorized visitors to login.
+
+Outlet: Display the requested protected page.
+
+3. Create an AdminRoute component
+Now imagine a normal user tries to open /admin/create-event.
+
+Your application should check whether their role is admin.
+
+components/auth/AdminRoute.jsx
+
+
+import { Navigate, Outlet } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
+
+export default function AdminRoute() {
+  const { role, loading } = useAuth();
+
+  if (loading) {
+    return <p>Checking permissions...</p>;
+  }
+
+  if (role !== "admin") {
+    return <Navigate to="/" replace />;
+  }
+
+  return <Outlet />;
+}
+
+This means:
+
+Admin → allowed.
+
+Normal user → redirected.
+
+Guest → already blocked by ProtectedRoute.
+
+4. Connect protected routes in App.jsx
+This is where everything comes together.
+
+
+import { Routes, Route } from "react-router-dom";
+
+import ProtectedRoute from "./components/auth/ProtectedRoute";
+import AdminRoute from "./components/auth/AdminRoute";
+
+import Home from "./pages/Home";
+import Login from "./pages/Login";
+import MyBookings from "./pages/MyBookings";
+import CreateEvent from "./pages/admin/CreateEvent";
+import EditEvent from "./pages/admin/EditEvent";
+
+export default function App() {
+  return (
+    <Routes>
+      {/* Public pages */}
+      <Route path="/" element={<Home />} />
+      <Route path="/login" element={<Login />} />
+
+      {/* Logged-in users */}
+      <Route element={<ProtectedRoute />}>
+        <Route
+          path="/my-bookings"
+          element={<MyBookings />}
+        />
+
+        {/* Admin-only pages */}
+        <Route element={<AdminRoute />}>
+          <Route
+            path="/admin/create-event"
+            element={<CreateEvent />}
+          />
+
+          <Route
+            path="/admin/edit-event/:id"
+            element={<EditEvent />}
+          />
+        </Route>
+      </Route>
+    </Routes>
+  );
+}
+
+Notice the nesting:
+
+Public pages
+
+Home · Login · Register
+
+ProtectedRoute
+
+Must be logged in
+
+My Bookings
+
+Available to logged-in users
+
+AdminRoute
+
+Must have role = admin
+
+Admin Dashboard
+
+Create · Edit · Delete · Add Seats
+
+5. Protect buttons inside pages
+This is slightly different.
+
+Suppose your Home page displays all events. Everyone can see the events, but only logged-in users can book them.
+
+Use useAuth() directly inside the component.
+
+Example: Book button
+
+
+import { useAuth } from "../context/AuthContext";
+import { useNavigate } from "react-router-dom";
+
+function EventCard({ event }) {
+  const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+
+  function handleBooking() {
+    if (!isAuthenticated) {
+      navigate("/login");
+      return;
+    }
+
+    // Open booking form or booking flow
+  }
+
+  return (
+    <div className="rounded-xl border p-4">
+      <h2 className="font-bold">{event.name}</h2>
+
+      <p>₹{event.ticketPrice}</p>
+
+      <button
+        onClick={handleBooking}
+        className="rounded-lg bg-blue-600 px-4 py-2 text-white"
+      >
+        Book Tickets
+      </button>
+    </div>
+  );
+}
+
+export default EventCard;
+
+Example: Admin buttons
+
+On your event card or event management page:
+
+
+import { useAuth } from "../context/AuthContext";
+
+function EventActions({ event, onEdit, onDelete, onAddSeats }) {
+  const { role } = useAuth();
+
+  if (role !== "admin") {
+    return null;
+  }
+
+  return (
+    <div className="flex gap-2">
+      <button onClick={() => onEdit(event)}>
+        Edit
+      </button>
+
+      <button onClick={() => onDelete(event._id)}>
+        Delete
+      </button>
+
+      <button onClick={() => onAddSeats(event._id)}>
+        Add Seats
+      </button>
+    </div>
+  );
+}
+
+Now regular users won't see those admin buttons.
+
+6. One important security difference
+Very important
+Hiding a button does NOT secure your backend.
+
+Someone could use Postman or browser developer tools to call:
+
+POST /api/events
+Authorization: Bearer USER_TOKEN
+Even if the Create Event button is hidden, your backend must reject this request if the token belongs to a normal user.
+
+Your Express backend should have:
+
+// Example middleware
+export const adminOnly = (req, res, next) => {
+  if (req.user.role !== "admin") {
+    return res.status(403).json({
+      success: false,
+      message: "Admin access required"
+    });
+  }
+
+  next();
+};
+
+Use it on admin endpoints:
+
+router.post("/", protect, adminOnly, createEvent);
+router.put("/:id", protect, adminOnly, updateEvent);
+router.delete("/:id", protect, adminOnly, deleteEvent);
+router.post("/:id/add-seats", protect, adminOnly, addSeats);
+
+The backend must also verify booking ownership when someone cancels a booking.
+
+7. Quick way to remember
+Component / Logic
+
+Responsibility
+
+AuthContext
+
+Remembers who is logged in
+
+useAuth()
+
+Lets any component access authentication
+
+ProtectedRoute
+
+Checks whether someone is logged in
+
+AdminRoute
+
+Checks whether someone is an admin
+
+role === "admin"
+
+Controls admin-only buttons
+
+Backend middleware
+
+Actually enforces security
+
+My suggested implementation order: First make AuthContext work, then implement ProtectedRoute, then AdminRoute, and finally hide/show buttons using role and isAuthenticated.
+
+That is enough for a clean and understandable authentication and authorization system for your assessment.

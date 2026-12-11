@@ -14,8 +14,6 @@ import {
 import { isAxiosError } from 'axios'
 import api from '../services/api'
 import { useAuth } from '../context/AuthContext'
-import Navbar from '../components/Navbar'
-import Footer from '../components/Footer'
 import { toast } from 'react-toastify'
 
 interface Event {
@@ -292,7 +290,6 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-canvas">
-      <Navbar />
       <div className="mx-auto max-w-[1240px] px-4 pb-24 pt-10 sm:px-6 lg:px-8">
 
         <Link
@@ -657,7 +654,6 @@ export default function AdminDashboard() {
           )}
         </section>
       </div>
-      <Footer />
     </div>
   )
 }

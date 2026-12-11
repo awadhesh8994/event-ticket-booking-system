@@ -1,0 +1,478 @@
+
+Design the booking flow on events in React + Tailwind so the UI respects every business rule from the PDF: let logged-in users choose a valid whole ticket count ($\ge 1$ and $\le$ available seats), compute and preview the total price (ticketPrice * tickets), disable booking when sold out or when the event has already started, and handle POST /api/events/:id/book responses (updating available seats and showing clear error messages on failure).
+
+React + Tailwind – Event Ticket Booking Flow
+The booking interface should make it easy for users to select tickets, see the total cost, and understand why booking may not be available.
+
+I'll design this around your existing MERN project and the Incubyte assessment requirements.
+1. Expected booking flow
+1. Display event information
+   
+   Show event name, date, venue, ticket price and available seats.
+2. Check authentication
+   
+   If the user isn't logged in, show a login prompt instead of allowing booking.
+3. Validate ticket quantity
+   
+   Allow only whole numbers between 1 and available seats.
+4. Preview total price
+   
+   Calculate ticketPrice × tickets immediately when the quantity changes.
+5. Check event availability
+   
+   Disable booking if the event is sold out or has already started.
+6. Submit booking
+   
+   Send POST /api/events/:id/book with the selected ticket count.
+7. Update the interface
+   
+   Show success, update available seats, or display a meaningful error.
+2. Booking UI design
+Here is the intended structure of an event card:
+Event details
+Upcoming
+Tech Innovation Summit 2027
+Lucknow, India
+Event date and time
+Ticket price
+
+₹1,500
+Available seats
+
+25 seats
+Select tickets
+Number of tickets
+1–25 allowed
+2 tickets
+Whole numbers only
+Ticket price
+
+₹1,500
+Quantity
+
+2
+Total amount
+₹3,000
+Book Tickets
+Illustrative UI preview. The actual component below uses live event and authentication data.
+3. Implement the booking component
+Create:
+
+client/src/components/BookingCard.jsx
+
+This component handles authentication, validation, price calculation, API requests, loading states and error handling.
+
+import { useMemo, useState } from "react";
+
+const BookingCard = ({
+  event,
+  token,
+  onBooked,
+  onLoginRequired,
+  refreshEvent
+}) => {
+  const [tickets, setTickets] = useState("1");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const availableSeats = event.availableSeats;
+  const ticketPrice = event.price;
+
+  const eventDate = new Date(event.date);
+  const validEventDate = !Number.isNaN(eventDate.getTime());
+  const eventStarted =
+    !validEventDate || eventDate.getTime() <= Date.now();
+
+  const quantity = Number(tickets);
+
+  const validQuantity =
+    tickets.trim() !== "" &&
+    Number.isInteger(quantity) &&
+    quantity >= 1 &&
+    quantity <= availableSeats;
+
+  const soldOut = availableSeats <= 0;
+
+  const totalPrice = useMemo(() => {
+    return validQuantity ? ticketPrice * quantity : 0;
+  }, [validQuantity, ticketPrice, quantity]);
+
+  const canBook =
+    Boolean(token) &&
+    validQuantity &&
+    !soldOut &&
+    !eventStarted &&
+    !loading;
+
+  const formatPrice = (amount) =>
+    new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: 2
+    }).format(amount);
+
+  const handleQuantityChange = (value) => {
+    setTickets(value);
+    setError("");
+    setSuccess("");
+  };
+
+  const handleBooking = async () => {
+    if (!token) {
+      onLoginRequired?.();
+      return;
+    }
+
+    if (!validQuantity || soldOut || eventStarted) {
+      setError("Please select a valid ticket quantity.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch(
+        `/api/events/${event._id}/book`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            tickets: quantity
+          })
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Unable to complete your booking."
+        );
+      }
+
+      // Prefer the server's updated seat count.
+      const remainingSeats =
+        data.event?.availableSeats ??
+        data.availableSeats ??
+        availableSeats - quantity;
+
+      onBooked?.({
+        booking: data.booking,
+        availableSeats: remainingSeats
+      });
+
+      setSuccess(
+        `${quantity} ticket(s) booked successfully!`
+      );
+
+      setTickets("1");
+
+    } catch (err) {
+      setError(
+        err.message || "Something went wrong. Please try again."
+      );
+
+      // Refresh event information after a failed booking,
+      // particularly when availability may have changed.
+      if (refreshEvent) {
+        try {
+          await refreshEvent(event._id);
+        } catch {
+          // Preserve the original booking error.
+        }
+      }
+
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+
+      <div className="mb-4">
+        <h3 className="text-xl font-semibold text-gray-900">
+          {event.title}
+        </h3>
+
+        <p className="mt-1 text-sm text-gray-500">
+          {event.venue}
+        </p>
+      </div>
+
+      <div className="mb-4 grid grid-cols-2 gap-4">
+        <div>
+          <p className="text-sm text-gray-500">
+            Ticket price
+          </p>
+          <p className="text-lg font-semibold">
+            {formatPrice(ticketPrice)}
+          </p>
+        </div>
+
+        <div>
+          <p className="text-sm text-gray-500">
+            Available seats
+          </p>
+          <p className="text-lg font-semibold">
+            {availableSeats}
+          </p>
+        </div>
+      </div>
+
+      <div className="border-t border-gray-100 pt-4">
+
+        <label
+          htmlFor={`tickets-${event._id}`}
+          className="mb-2 block text-sm font-medium text-gray-700"
+        >
+          Number of tickets
+        </label>
+
+        <input
+          id={`tickets-${event._id}`}
+          type="number"
+          min="1"
+          max={availableSeats}
+          step="1"
+          value={tickets}
+          disabled={soldOut || eventStarted || loading}
+          onChange={(e) =>
+            handleQuantityChange(e.target.value)
+          }
+          className="w-full rounded-lg border border-gray-300 px-3 py-2 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-100"
+        />
+
+        {!validQuantity && tickets !== "" && !soldOut && (
+          <p className="mt-2 text-sm text-red-600">
+            Enter a whole number between 1 and {availableSeats}.
+          </p>
+        )}
+
+      </div>
+
+      <div className="mt-5 rounded-lg bg-gray-50 p-4">
+
+        <div className="flex justify-between text-sm text-gray-600">
+          <span>Price per ticket</span>
+          <span>{formatPrice(ticketPrice)}</span>
+        </div>
+
+        <div className="mt-2 flex justify-between text-sm text-gray-600">
+          <span>Quantity</span>
+          <span>{validQuantity ? quantity : 0}</span>
+        </div>
+
+        <div className="my-3 border-t border-gray-200" />
+
+        <div className="flex justify-between">
+          <span className="font-semibold text-gray-900">
+            Total price
+          </span>
+
+          <span className="text-xl font-bold text-blue-600">
+            {formatPrice(totalPrice)}
+          </span>
+        </div>
+
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700"
+        >
+          {error}
+        </div>
+      )}
+
+      {success && (
+        <div
+          role="status"
+          className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-green-700"
+        >
+          {success}
+        </div>
+      )}
+
+      {soldOut && (
+        <p className="mt-4 text-sm font-medium text-red-600">
+          This event is sold out.
+        </p>
+      )}
+
+      {eventStarted && !soldOut && (
+        <p className="mt-4 text-sm font-medium text-red-600">
+          Booking is closed because this event has started.
+        </p>
+      )}
+
+      <button
+        type="button"
+        onClick={handleBooking}
+        disabled={!canBook}
+        className="mt-5 w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+      >
+        {loading
+          ? "Processing booking..."
+          : !token
+          ? "Login to Book"
+          : soldOut
+          ? "Sold Out"
+          : eventStarted
+          ? "Booking Closed"
+          : "Book Tickets"}
+      </button>
+
+    </div>
+  );
+};
+
+export default BookingCard;
+
+4. Connect it to your event dashboard
+Your dashboard should maintain the event list in React state. After successful booking, update the relevant event without reloading the entire page.
+
+Example:
+
+import { useState } from "react";
+import BookingCard from "../components/BookingCard";
+
+const EventDashboard = ({ token, initialEvents }) => {
+  const [events, setEvents] = useState(initialEvents);
+
+  const handleBooked = (eventId, result) => {
+    setEvents((previousEvents) =>
+      previousEvents.map((event) =>
+        event._id === eventId
+          ? {
+              ...event,
+              availableSeats: result.availableSeats
+            }
+          : event
+      )
+    );
+  };
+
+  const refreshEvent = async (eventId) => {
+    const response = await fetch(`/api/events/${eventId}`, {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error("Could not refresh event.");
+    }
+
+    const data = await response.json();
+
+    setEvents((previousEvents) =>
+      previousEvents.map((event) =>
+        event._id === eventId
+          ? data.event
+          : event
+      )
+    );
+  };
+
+  return (
+    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      {events.map((event) => (
+        <BookingCard
+          key={event._id}
+          event={event}
+          token={token}
+          onBooked={(result) =>
+            handleBooked(event._id, result)
+          }
+          refreshEvent={refreshEvent}
+          onLoginRequired={() => {
+            window.location.href = "/login";
+          }}
+        />
+      ))}
+    </div>
+  );
+};
+
+export default EventDashboard;
+
+Here, initialEvents should come from your existing event-fetching logic, and token should come from your authentication context.
+5. Important backend integration changes
+Your previously uploaded bookingController.js currently expects:
+const { eventId, ticketCount } = req.body;
+But the assessment requires:
+- Event ID from req.params.id.
+- Ticket count from req.body.tickets.
+Update it to:
+const eventId = req.params.id;
+const { tickets } = req.body;
+
+if (!Number.isInteger(tickets) || tickets < 1) {
+  return res.status(400).json({
+    success: false,
+    message: "Ticket count must be a positive integer"
+  });
+}
+Then use tickets consistently in your booking service.
+Recommended successful API response
+I recommend returning the updated event availability from the backend:
+{
+  "success": true,
+  "message": "Tickets booked successfully",
+  "booking": {
+    "_id": "booking_id",
+    "ticketCount": 2,
+    "totalPrice": 3000,
+    "status": "confirmed"
+  },
+  "event": {
+    "_id": "event_id",
+    "availableSeats": 23
+  }
+}
+This allows React to use the database's actual seat count rather than relying on a local calculation.
+Error response contract
+HTTP status	Situation	Frontend message
+400	Invalid ticket quantity	Please enter a valid ticket count.
+401	Not logged in	Please log in to book tickets.
+404	Event doesn't exist	Event not found.
+409	Insufficient seats	Requested tickets are no longer available.
+500	Server error	Booking failed. Please try again.
+6. Business-rule verification
+Your implementation should satisfy this checklist:
+PDF requirement	Frontend implementation
+Minimum one ticket	min="1" + JS validation
+Whole ticket count	Number.isInteger()
+Cannot exceed available seats	max + JS validation
+Preview total price	ticketPrice * quantity
+Sold-out event	Booking disabled
+Event already started	Booking disabled
+Successful booking	API response handled
+Seats decrease	Update React event state
+Invalid request	Display error
+Logged-in user	Bearer JWT token
+One important distinction: Frontend validation improves user experience, but it is not a security boundary. Your backend must repeat all booking validations and use atomic seat reservation inside a MongoDB transaction. Also, the UI's event-start check is based on the browser clock; the server's date check remains authoritative.
+7. Suggested frontend test cases
+Before considering this component complete, test:
+- [ ] User can book one ticket.
+- [ ] User can book multiple tickets.
+- [ ] Decimal quantities are rejected.
+- [ ] Zero and negative quantities are rejected.
+- [ ] Quantity exceeding available seats is rejected.
+- [ ] Total price updates immediately.
+- [ ] Sold-out event disables booking.
+- [ ] Started event disables booking.
+- [ ] Logged-out user is redirected to login.
+- [ ] Successful response updates available seats.
+- [ ] Failed booking displays the backend error.
+- [ ] Concurrent booking failure refreshes event availability.
+- [ ] Button cannot submit duplicate requests while loading.
+My recommendation: Keep BookingCard.jsx responsible for the booking experience, EventDashboard.jsx responsible for event state, and bookingService.js responsible for the actual business rules.

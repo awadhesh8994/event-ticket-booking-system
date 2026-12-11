@@ -1,0 +1,515 @@
+For the booking and cancellation flows, help me write RED tests for tricky edge cases: fractional or 0 or negative ticket counts, booking more tickets than available seats without mutating seatsAvailable, locking ticketPrice at booking time even if the event price later changes, cancelling only before event start, restoring seats on cancel, blocking a second user from cancelling someone else's booking, and blocking double-cancellation.
+
+Worked for 43s
+Planned test coverage
+Wrote integration tests
+Refined test fixtures
+Assessed package files, read booking code, and wrote RED integration tests
+
+RED phase: Booking & Cancellation Edge-Case Tests
+For your MERN Event Ticket Booking System, we'll write tests first, before changing the implementation.
+
+The goal is to make each test fail against the current implementation, then fix the business logic until all tests pass (GREEN).
+
+We'll focus on the two most important backend areas:
+1. Booking: ticket validation, seat availability and historical ticket pricing.
+2. Cancellation: event start time, seat restoration, ownership and duplicate cancellation.
+1. Test cases to implement
+#	Scenario	Expected result
+1	Fractional ticket count (1.5)	Reject with 400
+2	Zero tickets	Reject with 400
+3	Negative tickets	Reject with 400
+4	More tickets than available	Reject with 409; seats unchanged
+5	Event price changes after booking	Original booking price remains unchanged
+6	Cancel before event starts	Cancellation succeeds
+7	Cancel after event starts	Reject; seats unchanged
+8	Successful cancellation	Restore exactly the booked seats
+9	Another user cancels booking	Reject with 403 or 404, according to your API's privacy policy
+10	Double cancellation	Reject with 409; seats restored only once
+Important: The RED tests should verify database state, not just HTTP responses. For example, a rejected booking must leave availableSeats unchanged.
+2. Recommended test setup
+Your uploaded bookingController.js currently uses:
+- req.body.eventId
+- req.body.ticketCount
+- Booking status booked
+- Event field availableSeats
+But the PDF specifies:
+- req.params.id
+- req.body.tickets
+- Booking status confirmed or cancelled
+We'll write tests against the PDF's API contract, not preserve the old request format.
+
+I'll use Vitest + Supertest + MongoDB Memory Server for the examples. If your project already uses Jest, the test logic is almost identical.
+
+Install these if they aren't already installed:
+npm install -D vitest supertest mongodb-memory-server
+For reliable transaction and concurrency tests, use a replica-set test database:
+npm install -D mongodb-memory-server
+Recommended test structure:
+server/
+├── tests/
+│   ├── setup.js
+│   ├── helpers/
+│   │   └── bookingFixtures.js
+│   └── booking.test.js
+├── controllers/
+├── models/
+├── routes/
+└── app.js
+The examples below assume:
+- app.js exports your configured Express app without listening on a port.
+- The app mounts the PDF's endpoints.
+- MongoDB is connected to a test replica set before the tests execute.
+- JWT_SECRET is configured for test authentication.
+3. Test fixtures
+Create tests/helpers/bookingFixtures.js.
+
+These helpers create users, authenticated tokens and events directly in MongoDB, so tests don't depend on registration or admin event-creation flows.
+
+import mongoose from "mongoose";
+import jwt from "jsonwebtoken";
+import User from "../../models/User.js";
+import Event from "../../models/Event.js";
+
+export const createUser = async (overrides = {}) => {
+  const user = await User.create({
+    name: "Test User",
+    email: `user-${new mongoose.Types.ObjectId()}@test.com`,
+    password: "hashed-test-password",
+    ...overrides
+  });
+
+  return user;
+};
+
+export const createToken = (user) => {
+  return jwt.sign(
+    {
+      id: user._id.toString(),
+      role: user.role
+    },
+    process.env.JWT_SECRET
+  );
+};
+
+export const createEvent = async (overrides = {}) => {
+  return Event.create({
+    title: "Test Concert",
+    description: "Testing event booking",
+    category: "concert",
+    eventCode: `EVT-${new mongoose.Types.ObjectId()}`,
+    venue: "Lucknow",
+    date: new Date(Date.now() + 86400000),
+    price: 1000,
+    totalSeats: 10,
+    availableSeats: 10,
+    createdBy: overrides.createdBy,
+    ...overrides
+  });
+};
+
+Note: This assumes your Event schema requires createdBy. The fixture accepts it through overrides.
+4. RED tests – Booking flow
+Create tests/booking.test.js.
+
+import { beforeAll, afterAll, beforeEach, describe, it, expect } from "vitest";
+import request from "supertest";
+
+import app from "../app.js";
+import User from "../models/User.js";
+import Event from "../models/Event.js";
+import Booking from "../models/Booking.js";
+
+import {
+  createUser,
+  createToken,
+  createEvent
+} from "./helpers/bookingFixtures.js";
+
+describe("Booking business rules", () => {
+  let user;
+  let token;
+  let event;
+
+  beforeEach(async () => {
+    await User.deleteMany({});
+    await Event.deleteMany({});
+    await Booking.deleteMany({});
+
+    user = await createUser();
+    token = createToken(user);
+
+    event = await createEvent({
+      createdBy: user._id
+    });
+  });
+
+  // 1. Fractional ticket count
+  it("should reject fractional ticket counts", async () => {
+    const response = await request(app)
+      .post(`/api/events/${event._id}/book`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ tickets: 1.5 });
+
+    expect(response.status).toBe(400);
+
+    const updatedEvent = await Event.findById(event._id);
+
+    expect(updatedEvent.availableSeats).toBe(10);
+
+    expect(await Booking.countDocuments()).toBe(0);
+  });
+
+  // 2. Zero tickets
+  it("should reject zero tickets", async () => {
+    const response = await request(app)
+      .post(`/api/events/${event._id}/book`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ tickets: 0 });
+
+    expect(response.status).toBe(400);
+
+    const updatedEvent = await Event.findById(event._id);
+
+    expect(updatedEvent.availableSeats).toBe(10);
+  });
+
+  // 3. Negative tickets
+  it("should reject negative ticket counts", async () => {
+    const response = await request(app)
+      .post(`/api/events/${event._id}/book`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ tickets: -2 });
+
+    expect(response.status).toBe(400);
+
+    const updatedEvent = await Event.findById(event._id);
+
+    expect(updatedEvent.availableSeats).toBe(10);
+  });
+
+  // 4. Booking more seats than available
+  it("should reject booking more tickets than available without changing seats", async () => {
+    const response = await request(app)
+      .post(`/api/events/${event._id}/book`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ tickets: 11 });
+
+    expect([400, 409]).toContain(response.status);
+
+    const updatedEvent = await Event.findById(event._id);
+
+    expect(updatedEvent.availableSeats).toBe(10);
+
+    expect(await Booking.countDocuments()).toBe(0);
+  });
+
+  // 5. Price snapshot at booking time
+  it("should preserve ticket price when event price changes later", async () => {
+    const originalPrice = 1000;
+
+    const response = await request(app)
+      .post(`/api/events/${event._id}/book`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ tickets: 2 });
+
+    expect(response.status).toBe(201);
+
+    const bookingId = response.body.booking._id;
+
+    await Event.findByIdAndUpdate(event._id, {
+      $set: { price: 1500 }
+    });
+
+    const booking = await Booking.findById(bookingId);
+
+    expect(booking.pricePerTicket).toBe(originalPrice);
+    expect(booking.totalPrice).toBe(2000);
+
+    const updatedEvent = await Event.findById(event._id);
+
+    expect(updatedEvent.price).toBe(1500);
+  });
+});
+
+What these tests protect
+Expected database state
+Test	Available seats	Bookings
+Fractional quantity	10	0
+Zero quantity	10	0
+Negative quantity	10	0
+Exceeds availability	10	0
+Successful 2-ticket booking	8	1
+Initial event: 10 seats, ticket price ₹1,000.
+The price test is particularly important. The booking must retain ₹1,000 per ticket and ₹2,000 total, even after the event price changes to ₹1,500.
+5. RED tests – Cancellation flow
+Add the following tests to the same booking.test.js file.
+
+describe("Booking cancellation business rules", () => {
+  let user;
+  let anotherUser;
+  let token;
+  let anotherToken;
+  let event;
+  let booking;
+
+  beforeEach(async () => {
+    await User.deleteMany({});
+    await Event.deleteMany({});
+    await Booking.deleteMany({});
+
+    user = await createUser();
+    anotherUser = await createUser();
+
+    token = createToken(user);
+    anotherToken = createToken(anotherUser);
+
+    event = await createEvent({
+      createdBy: user._id,
+      totalSeats: 10,
+      availableSeats: 8
+    });
+
+    booking = await Booking.create({
+      user: user._id,
+      event: event._id,
+      ticketCount: 2,
+      pricePerTicket: 1000,
+      totalPrice: 2000,
+      status: "confirmed"
+    });
+  });
+
+  // 6. Cancel before event starts
+  it("should allow cancellation before the event starts", async () => {
+    const response = await request(app)
+      .post(`/api/bookings/${booking._id}/cancel`)
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+
+    const updatedBooking = await Booking.findById(booking._id);
+    const updatedEvent = await Event.findById(event._id);
+
+    expect(updatedBooking.status).toBe("cancelled");
+    expect(updatedEvent.availableSeats).toBe(10);
+  });
+
+  // 7. Reject cancellation after event starts
+  it("should reject cancellation after the event starts", async () => {
+    await Event.findByIdAndUpdate(event._id, {
+      $set: { date: new Date(Date.now() - 60000) }
+    });
+
+    const response = await request(app)
+      .post(`/api/bookings/${booking._id}/cancel`)
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(response.status).toBeGreaterThanOrEqual(400);
+
+    const updatedBooking = await Booking.findById(booking._id);
+    const updatedEvent = await Event.findById(event._id);
+
+    expect(updatedBooking.status).toBe("confirmed");
+    expect(updatedEvent.availableSeats).toBe(8);
+  });
+
+  // 8. Restore seats on cancellation
+  it("should restore exactly the booked seats after cancellation", async () => {
+    const response = await request(app)
+      .post(`/api/bookings/${booking._id}/cancel`)
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+
+    const updatedEvent = await Event.findById(event._id);
+
+    expect(updatedEvent.availableSeats).toBe(10);
+    expect(updatedEvent.availableSeats)
+      .toBeLessThanOrEqual(updatedEvent.totalSeats);
+  });
+
+  // 9. Prevent another user from cancelling the booking
+  it("should prevent another user from cancelling someone else's booking", async () => {
+    const response = await request(app)
+      .post(`/api/bookings/${booking._id}/cancel`)
+      .set("Authorization", `Bearer ${anotherToken}`);
+
+    // 404 is appropriate when hiding another user's booking.
+    expect(response.status).toBe(404);
+
+    const updatedBooking = await Booking.findById(booking._id);
+    const updatedEvent = await Event.findById(event._id);
+
+    expect(updatedBooking.status).toBe("confirmed");
+    expect(updatedEvent.availableSeats).toBe(8);
+  });
+
+  // 10. Prevent double cancellation
+  it("should prevent cancelling the same booking twice", async () => {
+    const firstResponse = await request(app)
+      .post(`/api/bookings/${booking._id}/cancel`)
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(firstResponse.status).toBe(200);
+
+    const secondResponse = await request(app)
+      .post(`/api/bookings/${booking._id}/cancel`)
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(secondResponse.status).toBe(409);
+
+    const updatedBooking = await Booking.findById(booking._id);
+    const updatedEvent = await Event.findById(event._id);
+
+    expect(updatedBooking.status).toBe("cancelled");
+
+    // Seats must be restored only once.
+    expect(updatedEvent.availableSeats).toBe(10);
+  });
+});
+
+6. One additional test: concurrent double cancellation
+A sequential double-cancellation test is useful, but a concurrent test is even more valuable.
+
+Two requests can arrive almost simultaneously. Only one should succeed, and the seats must be restored exactly once.
+
+Add this test:
+
+it("should restore seats only once when two cancellation requests arrive simultaneously", async () => {
+  const responses = await Promise.all([
+    request(app)
+      .post(`/api/bookings/${booking._id}/cancel`)
+      .set("Authorization", `Bearer ${token}`),
+
+    request(app)
+      .post(`/api/bookings/${booking._id}/cancel`)
+      .set("Authorization", `Bearer ${token}`)
+  ]);
+
+  const successfulResponses = responses.filter(
+    (response) => response.status === 200
+  );
+
+  expect(successfulResponses).toHaveLength(1);
+
+  const updatedBooking = await Booking.findById(booking._id);
+  const updatedEvent = await Event.findById(event._id);
+
+  expect(updatedBooking.status).toBe("cancelled");
+  expect(updatedEvent.availableSeats).toBe(10);
+});
+
+This test is especially useful for detecting the problem in your current controller: the booking status update and seat restoration happen as two separate database operations.
+
+A transaction should make both operations succeed or fail together.
+7. Test environment configuration
+Because transaction tests require MongoDB replica-set support, use MongoMemoryReplSet.
+
+Example tests/setup.js:
+
+import { beforeAll, afterAll } from "vitest";
+import mongoose from "mongoose";
+import { MongoMemoryReplSet } from "mongodb-memory-server";
+
+let mongo;
+
+beforeAll(async () => {
+  process.env.JWT_SECRET = "test-secret-key";
+
+  mongo = await MongoMemoryReplSet.create({
+    replSet: {
+      count: 1
+    }
+  });
+
+  await mongoose.connect(mongo.getUri());
+});
+
+afterAll(async () => {
+  await mongoose.disconnect();
+  await mongo.stop();
+});
+
+Add to vitest.config.js:
+
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    globals: true,
+    environment: "node",
+    setupFiles: ["./tests/setup.js"],
+    testTimeout: 20000,
+    hookTimeout: 20000
+  }
+});
+
+Make sure your app does not call mongoose.connect() again when imported. The test setup owns the connection.
+
+For parallel test execution, isolate databases or use a single test worker; otherwise, tests that clear the same collections can interfere with one another.
+
+Run:
+npx vitest run tests/booking.test.js
+8. Important adjustments for your existing code
+Before running the tests, account for these three differences:
+
+A. Booking status
+
+Your current Booking.js has:
+enum: ["booked", "cancelled"]
+The PDF requires:
+enum: ["confirmed", "cancelled"]
+Add a schema contract test:
+it("should support confirmed and cancelled booking statuses", () => {
+  const statuses = Booking.schema.path("status").enumValues;
+
+  expect(statuses).toContain("confirmed");
+  expect(statuses).toContain("cancelled");
+});
+This will fail against your current schema.
+
+For the cancellation fixtures, use "booked" temporarily if you want to run the existing controller tests before changing the schema. Once you implement the PDF contract, change the fixtures and expected pre-cancellation status to "confirmed".
+
+B. Booking endpoint
+
+Your current route is POST /api/bookings, while the tests use the required POST /api/events/:id/book.
+
+The route and controller need to be aligned before the booking integration tests can pass.
+
+C. Cancellation response
+
+The PDF requires rejection of double cancellation but doesn't prescribe an HTTP status. I've chosen 409 Conflict as the expected API contract. Your current controller returns 400, so that test will expose the mismatch.
+9. Expected RED-GREEN progression
+Test	Current implementation	Expected after fixes
+Fractional tickets	Route/body mismatch	Pass
+Zero tickets	Route/body mismatch	Pass
+Negative tickets	Route/body mismatch	Pass
+Excessive tickets	Atomic seat decrement exists	Pass
+Historical ticket price	Partially implemented	Pass
+Before-event cancellation	Status/route mismatch	Pass
+After-event cancellation	Basic check exists	Pass
+Seat restoration	Basic implementation exists	Pass
+Another user's cancellation	Ownership check exists	Pass
+Double cancellation	Conditional update exists	Pass
+Concurrent double cancellation	Not fully atomic	Pass
+PDF booking status	Schema mismatch	Pass
+These are predictions based on your uploaded implementation, not actual test-run results.
+10. Suggested RED commits
+Keep the tests separate from implementation commits.
+git add tests/
+git commit -m "test: add booking validation edge cases"
+
+git add tests/
+git commit -m "test: verify booking price snapshot"
+
+git add tests/
+git commit -m "test: add cancellation business rule tests"
+
+git add tests/
+git commit -m "test: cover concurrent cancellation scenarios"
+Since AI helped generate these tests, follow the assessment's AI co-authorship requirement in the relevant commit messages.
+
+My recommended order: First run the invalid-ticket and excessive-seat tests, then the price snapshot test, then cancellation tests, and finally concurrency tests.
+
+The most important thing: don't modify the controllers just to make these tests pass immediately. First run the tests, record the failures, and then implement the smallest possible fix for each failure. That's the genuine RED → GREEN → REFACTOR workflow the assessment expects.

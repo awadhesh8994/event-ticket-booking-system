@@ -1,0 +1,1461 @@
+
+
+authController.js
+Code
+
+bookingController.js
+Code
+
+eventController.js
+Code
+
+authMiddleware.js
+Code
+
+roleMiddleware.js
+Code
+
+Booking.js
+Code
+
+Event.js
+Code
+
+User.js
+Code
+
+authRoutes.js
+Code
+
+bookingRoutes.js
+Code
+
+eventRoutes.js
+Code
+Review my Express routes, controllers, services, and Mongoose schemas against the PDF's business rules and edge cases. Point out potential race conditions (such as concurrent seat bookings or double cancellations), missing input validation, invalid MongoDB ObjectIds, or HTTP status code mismatches, and show how to fix them cleanly.
+
+Worked for 36s
+MERN Event Ticket Booking System – Code Review
+I've reviewed the 11 uploaded JavaScript files against the Incubyte assessment PDF.
+
+Overall assessment: Your implementation has a good foundation. You've already handled several important concerns, including JWT authentication, admin authorization, duplicate event codes, integer ticket validation, atomic seat decrement, and ownership checks during cancellation.
+
+However, there are some important issues to fix before considering the backend assessment-ready.
+
+Code review summary
+
+Good
+Existing security and validation foundations
+
+5
+Critical/high-priority areas to address
+
+Area
+
+Assessment
+
+Authentication
+
+Good foundation
+
+Authorization
+
+Good
+
+Event CRUD
+
+Needs improvements
+
+Event search
+
+Incomplete
+
+Booking concurrency
+
+Partially protected
+
+Cancellation concurrency
+
+Partially protected
+
+MongoDB validation
+
+Needs improvements
+
+API consistency
+
+Needs alignment
+
+Mongoose schemas
+
+Good foundation
+
+TDD coverage
+
+Cannot verify without tests
+
+One important observation: You uploaded controllers, routes, middleware and schemas, but no separate service files or test files. Therefore, I can review the actual business logic in your controllers, but cannot verify service-layer separation or existing test coverage.
+
+1. Critical issues to fix first
+These are the issues I would prioritize before frontend integration.
+
+Priority
+
+Issue
+
+Location
+
+Critical
+
+Booking and cancellation aren't transaction-safe
+
+bookingController.js
+
+Critical
+
+Seat restoration can fail after cancellation status changes
+
+bookingController.js
+
+High
+
+Event search misses required filters
+
+eventController.js
+
+High
+
+API endpoints don't match assessment
+
+Routes
+
+High
+
+Upcoming events aren't filtered
+
+eventController.js
+
+Medium
+
+Inconsistent HTTP error codes
+
+Controllers
+
+Medium
+
+Update validation is incomplete
+
+eventController.js
+
+Medium
+
+Schema status differs from PDF terminology
+
+Booking.js
+
+Let's examine these individually.
+
+2. Booking race conditions – Most important
+Your current implementation already contains a good technique.
+
+In bookingController.js, you use:
+
+const updatedEvent = await Event.findOneAndUpdate(
+  {
+    _id: eventId,
+    availableSeats: { $gte: ticketCount },
+    date: { $gt: new Date() }
+  },
+  { $inc: { availableSeats: -ticketCount } },
+  { returnDocument: 'after' }
+);
+
+This is good because MongoDB performs the conditional update atomically.
+
+What problem does it prevent?
+Imagine an event has 5 available seats.
+
+Two users simultaneously request 4 tickets each.
+
+Without atomic seat reservation
+
+User A reads 5 seats
+
+4 requested
+User B reads 5 seats
+
+4 requested
+Both believe the booking is possible.
+
+Potential overselling
+With your atomic conditional update
+
+User A reserves 4 seats.
+
+Available seats become 1.
+
+User B's condition availableSeats >= 4 fails.
+
+Overselling prevented
+Your current seat decrement is correct. Keep this approach.
+
+But there's another race condition
+After decrementing the seats, you create the booking separately:
+
+const booking = await Booking.create({
+  user: req.user.id,
+  event: eventId,
+  ticketCount,
+  pricePerTicket: event.price,
+  totalPrice: event.price * ticketCount
+});
+
+You try to compensate if booking creation fails:
+
+await Event.findByIdAndUpdate(eventId, {
+  $inc: { availableSeats: ticketCount }
+});
+
+This is better than doing nothing, but it is not fully reliable.
+
+Consider:
+
+Seats are deducted.
+
+Booking record creation starts.
+
+The server crashes.
+
+Booking record is never saved.
+
+Seats remain deducted.
+
+Your rollback only works when the process successfully catches the error.
+
+Recommended fix: MongoDB transactions
+Use a MongoDB transaction so the seat decrement and booking creation either both succeed or both fail.
+
+Your MongoDB deployment must support transactions, such as a replica set or sharded cluster.
+
+Recommended service-layer implementation:
+
+
+import mongoose from 'mongoose';
+import Event from '../models/Event.js';
+import Booking from '../models/Booking.js';
+
+export const bookEvent = async ({
+  eventId,
+  userId,
+  ticketCount
+}) => {
+  const session = await mongoose.startSession();
+
+  try {
+    let booking;
+
+    await session.withTransaction(async () => {
+      const now = new Date();
+
+      const event = await Event.findOneAndUpdate(
+        {
+          _id: eventId,
+          date: { $gt: now },
+          availableSeats: { $gte: ticketCount }
+        },
+        {
+          $inc: {
+            availableSeats: -ticketCount
+          }
+        },
+        {
+          new: true,
+          session
+        }
+      );
+
+      if (!event) {
+        throw new Error('BOOKING_NOT_AVAILABLE');
+      }
+
+      [booking] = await Booking.create(
+        [{
+          user: userId,
+          event: event._id,
+          ticketCount,
+          pricePerTicket: event.price,
+          totalPrice: event.price * ticketCount,
+          status: 'confirmed'
+        }],
+        { session }
+      );
+    });
+
+    return booking;
+  } finally {
+    await session.endSession();
+  }
+};
+
+This example assumes the booking status is changed to confirmed, as discussed below.
+
+Your controller should validate the request, call the service, and translate known service errors into HTTP responses.
+
+Important: Do not retry arbitrary application errors as transaction errors. Use explicit domain error types or error codes and handle MongoDB transient transaction errors appropriately.
+
+3. Double cancellation race condition
+Your current cancellation logic is:
+
+const cancelledBooking = await Booking.findOneAndUpdate(
+  {
+    _id: booking._id,
+    user: req.user.id,
+    status: 'booked'
+  },
+  { $set: { status: 'cancelled' } },
+  { returnDocument: 'after' }
+);
+
+This is actually a good implementation.
+
+The conditional status update ensures that only one concurrent request can change the booking from booked to cancelled.
+
+However, there is a problem immediately afterward.
+
+You restore seats separately:
+
+const restoredEvent = await Event.findOneAndUpdate(
+  { _id: booking.event, ... },
+  { $inc: { availableSeats: booking.ticketCount } },
+  { returnDocument: 'after' }
+);
+
+If this operation fails, you attempt to change the booking status back.
+
+But what if the application crashes between the status change and seat restoration?
+
+You could end up with:
+
+Booking marked cancelled.
+
+Seats not restored.
+
+User unable to cancel again.
+
+This violates the assessment's cancellation requirement.
+
+Recommended fix
+Use a transaction for both operations.
+
+
+export const cancelBookingService = async ({
+  bookingId,
+  userId
+}) => {
+  const session = await mongoose.startSession();
+
+  try {
+    let result;
+
+    await session.withTransaction(async () => {
+      const booking = await Booking.findOne({
+        _id: bookingId,
+        user: userId
+      }).session(session);
+
+      if (!booking) {
+        throw new Error('BOOKING_NOT_FOUND');
+      }
+
+      if (booking.status !== 'confirmed') {
+        throw new Error('BOOKING_ALREADY_CANCELLED');
+      }
+
+      const event = await Event.findOneAndUpdate(
+        {
+          _id: booking.event,
+          date: { $gt: new Date() }
+        },
+        {
+          $inc: {
+            availableSeats: booking.ticketCount
+          }
+        },
+        {
+          new: true,
+          session
+        }
+      );
+
+      if (!event) {
+        throw new Error('EVENT_NOT_CANCELLABLE');
+      }
+
+      const updatedBooking =
+        await Booking.findOneAndUpdate(
+          {
+            _id: booking._id,
+            user: userId,
+            status: 'confirmed'
+          },
+          {
+            $set: { status: 'cancelled' }
+          },
+          {
+            new: true,
+            session
+          }
+        );
+
+      if (!updatedBooking) {
+        throw new Error('BOOKING_ALREADY_CANCELLED');
+      }
+
+      result = updatedBooking;
+    });
+
+    return result;
+  } finally {
+    await session.endSession();
+  }
+};
+
+This provides atomicity: if either operation fails, both are rolled back.
+
+The conditional event-date update also ensures that a cancellation cannot proceed after the event starts, based on the date at the time of the update.
+
+4. API routes don't match the Incubyte assessment
+This is an important issue because your backend may work internally but still fail tests expecting the specified endpoints.
+
+I compared your uploaded routes with the assessment's required endpoints.
+
+Current routes vs required routes
+Function
+
+Your current route
+
+Assessment route
+
+Register
+
+POST /auth/register
+
+POST /api/auth/register
+
+Login
+
+POST /auth/login
+
+POST /api/auth/login
+
+Create event
+
+POST /events
+
+POST /api/events
+
+Search events
+
+GET /events
+
+GET /api/events/search
+
+Book tickets
+
+POST /bookings
+
+POST /api/events/:id/book
+
+My bookings
+
+GET /bookings/my
+
+GET /api/bookings/me
+
+Cancel booking
+
+PATCH /bookings/:id/cancel
+
+POST /api/bookings/:id/cancel
+
+Add seats
+
+PATCH /events/:id/seats
+
+POST /api/events/:id/add-seats
+
+The assessment also describes event listing as a protected endpoint. Your current GET / and GET /:id event routes are public.
+
+Source: Incubyte assessment, pages 1–2.
+
+Recommended route structure
+bookingRoutes.js
+
+
+import express from 'express';
+
+import {
+  getMyBookings,
+  cancelBooking
+} from '../controllers/bookingController.js';
+
+import { authMiddleware } from '../middleware/authMiddleware.js';
+
+const router = express.Router();
+
+router.use(authMiddleware);
+
+router.get('/me', getMyBookings);
+
+router.post('/:id/cancel', cancelBooking);
+
+export default router;
+
+eventRoutes.js
+
+
+import express from 'express';
+
+import {
+  getEvents,
+  getEventById,
+  createEvent,
+  updateEvent,
+  deleteEvent,
+  addEventSeats
+} from '../controllers/eventController.js';
+
+import { authMiddleware } from '../middleware/authMiddleware.js';
+import { authorizeRoles } from '../middleware/roleMiddleware.js';
+
+const router = express.Router();
+
+router.use(authMiddleware);
+
+router.get('/search', getEvents);
+router.get('/', getEvents);
+router.get('/:id', getEventById);
+
+router.post('/', authorizeRoles('admin'), createEvent);
+router.put('/:id', authorizeRoles('admin'), updateEvent);
+router.delete('/:id', authorizeRoles('admin'), deleteEvent);
+
+router.post(
+  '/:id/add-seats',
+  authorizeRoles('admin'),
+  addEventSeats
+);
+
+export default router;
+
+Put /search before /:id to prevent route ambiguity.
+
+For booking, I recommend putting the booking endpoint under the event router:
+
+eventRouter.post(
+  '/:id/book',
+  authMiddleware,
+  createBooking
+);
+
+Also change the controller to read:
+
+const eventId = req.params.id;
+const { tickets } = req.body;
+
+For adding seats, the assessment's example uses:
+
+{
+  "seats": 50
+}
+
+Your controller currently expects seatsToAdd. Either update the controller or explicitly map the assessment's seats field.
+
+5. Event search is incomplete
+Your getEvents controller currently supports:
+
+Title.
+
+Description.
+
+Venue.
+
+Category.
+
+But the PDF requires searching by:
+
+Name.
+
+Venue.
+
+Category.
+
+Date range.
+
+Price range.
+
+You are missing date and price filtering.
+
+You also currently return all events:
+
+const events = await Event.find(filter).sort({ date: 1 });
+
+The assessment specifically requires upcoming events.
+
+Recommended implementation
+Extend your search controller with these filters:
+
+
+export const getEvents = async (req, res) => {
+  try {
+    const {
+      search,
+      category,
+      startDate,
+      endDate,
+      minPrice,
+      maxPrice
+    } = req.query;
+
+    const now = new Date();
+
+    const filter = {
+      date: { $gt: now }
+    };
+
+    if (search) {
+      if (typeof search !== 'string' || search.trim().length > 100) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid search query'
+        });
+      }
+
+      const safeSearch = escapeRegex(search.trim());
+
+      filter.$or = [
+        { title: { $regex: safeSearch, $options: 'i' } },
+        { venue: { $regex: safeSearch, $options: 'i' } }
+      ];
+    }
+
+    if (category) {
+      filter.category = category.trim();
+    }
+
+    if (startDate || endDate) {
+      filter.date = {
+        $gt: now,
+        ...(startDate && { $gte: new Date(startDate) }),
+        ...(endDate && { $lte: new Date(endDate) })
+      };
+    }
+
+    if (minPrice !== undefined || maxPrice !== undefined) {
+      filter.price = {};
+
+      if (minPrice !== undefined) {
+        filter.price.$gte = Number(minPrice);
+      }
+
+      if (maxPrice !== undefined) {
+        filter.price.$lte = Number(maxPrice);
+      }
+    }
+
+    const events = await Event.find(filter)
+      .sort({ date: 1 });
+
+    return res.status(200).json({
+      success: true,
+      count: events.length,
+      events
+    });
+
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch events'
+    });
+  }
+};
+
+This is a starting pattern, not a complete production validator. Before building the MongoDB filter, validate that dates are valid ISO date inputs, prices are finite non-negative numbers, and minimum price does not exceed maximum price.
+
+Also, ensure endDate has the intended inclusive semantics. If users search by calendar date, an end-of-day boundary is usually more intuitive than midnight at the beginning of the end date.
+
+6. MongoDB ObjectId validation
+You have already implemented:
+
+const isValidId = (id) =>
+  mongoose.Types.ObjectId.isValid(id);
+
+This is good, but I recommend stricter validation.
+
+Depending on the Mongoose/BSON version, isValid() can accept some values that aren't conventional 24-character hexadecimal IDs.
+
+Recommended helper
+Create utils/validateObjectId.js:
+
+
+import mongoose from 'mongoose';
+
+export const isValidObjectId = (id) => {
+  return (
+    typeof id === 'string' &&
+    /^[0-9a-fA-F]{24}$/.test(id) &&
+    mongoose.Types.ObjectId.isValid(id)
+  );
+};
+
+Use it for:
+
+Event IDs.
+
+Booking IDs.
+
+User IDs from tokens, if not already guaranteed.
+
+Any route parameter that identifies a MongoDB document.
+
+Expected HTTP behaviour
+Input
+
+Expected response
+
+Valid ID, document exists
+
+200
+
+Valid ID, document missing
+
+404
+
+Invalid ObjectId
+
+400
+
+Missing authentication
+
+401
+
+Insufficient permissions
+
+403
+
+Your getEventById, updateEvent, deleteEvent, and cancellation controllers already have ID checks. createBooking checks its event ID too.
+
+One improvement: validate route IDs in middleware so you don't repeat the same logic across controllers.
+
+7. Input validation problems
+Your validation is generally good, but there are some gaps.
+
+A. Event creation
+In eventController.js:
+
+!title?.trim?.()
+
+This checks that a title exists and can be trimmed, but it does not enforce that the input is a string.
+
+Use explicit checks:
+
+const isNonEmptyString = (value, maxLength) =>
+  typeof value === 'string' &&
+  value.trim().length > 0 &&
+  value.trim().length <= maxLength;
+
+Then:
+
+if (
+  !isNonEmptyString(title, 150) ||
+  !isNonEmptyString(description, 2000) ||
+  !isNonEmptyString(category, 50) ||
+  !isNonEmptyString(venue, 200) ||
+  !isNonEmptyString(eventCode, 30)
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Invalid event details'
+  });
+}
+
+These length limits are recommended application constraints, not explicit PDF requirements.
+
+B. Event updates
+Your update controller allows:
+
+if (req.body[field] !== undefined) {
+  updates[field] = req.body[field];
+}
+
+But it doesn't fully normalize all updated values.
+
+For example:
+
+{
+  "eventCode": "  concert001  "
+}
+
+You normalize event code, but not every other field consistently.
+
+Also, new Date(null) is a valid JavaScript date (1970), so an explicit null date can pass your current validation.
+
+Use strict type checks:
+
+if (
+  'date' in updates &&
+  (
+    typeof updates.date !== 'string' ||
+    Number.isNaN(Date.parse(updates.date))
+  )
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Invalid event date'
+  });
+}
+
+Validate every allowed field before updating.
+
+C. Booking ticket count
+Your current check is good:
+
+if (!Number.isInteger(ticketCount) || ticketCount < 1)
+
+It rejects:
+
+Zero.
+
+Negative values.
+
+Decimal values.
+
+Strings.
+
+But I would also impose a reasonable maximum per booking, such as 10 or 20, if that is an agreed application rule.
+
+Do not silently convert "2" into 2 unless you intentionally support numeric strings.
+
+D. Adding seats
+Your current code:
+
+if (!Number.isInteger(seatsToAdd) || seatsToAdd < 1)
+
+is correct for basic validation.
+
+However, add a maximum limit to avoid unreasonable seat increments.
+
+8. Mongoose schema review
+Event.js
+Good foundation
+Your schema includes:
+
+Required title and description.
+
+Unique event code.
+
+Valid date.
+
+Non-negative price.
+
+Integer seat counts.
+
+availableSeats cannot exceed totalSeats during document validation.
+
+The unique index is important:
+
+eventCode: {
+  type: String,
+  required: true,
+  unique: true,
+  uppercase: true,
+  trim: true
+}
+
+Important: unique: true creates a MongoDB index; it is not a Mongoose validator. Ensure the index is actually created in your database. Continue handling duplicate key errors (11000) as you already do.
+
+Suggested additional validation
+price: {
+  type: Number,
+  required: true,
+  min: 0,
+  validate: Number.isFinite
+}
+
+For seat counts, your integer validators are useful.
+
+One important limitation: your pre('validate') hook does not automatically enforce cross-field constraints during every update operation.
+
+For example, update operators such as $inc may bypass validators that you expect to protect the relationship between totalSeats and availableSeats.
+
+Keep the capacity invariant in your service logic and atomic update conditions too.
+
+Booking.js
+Needs correction
+Your current status:
+
+status: {
+  type: String,
+  enum: ['booked', 'cancelled'],
+  default: 'booked'
+}
+
+The PDF specifies:
+
+confirmed or cancelled
+I recommend changing it:
+
+status: {
+  type: String,
+  enum: ['confirmed', 'cancelled'],
+  default: 'confirmed'
+}
+
+Update all controller comparisons accordingly.
+
+Also consider adding:
+
+bookingDate: {
+  type: Date,
+  default: Date.now,
+  immutable: true
+}
+
+Your pricePerTicket and totalPrice fields are good. They preserve the historical price of the booking even if the event price changes later.
+
+User.js
+Good foundation
+Your schema correctly includes:
+
+Required name.
+
+Unique email.
+
+Lowercase email.
+
+Hashed password storage.
+
+Role enumeration.
+
+Default user role.
+
+One security point: do not allow public registration to specify an admin role. Your current controller does not accept that field, which is good.
+
+9. HTTP status code mismatches
+I found some inconsistent error handling.
+
+Situation
+
+Current behaviour
+
+Recommended
+
+Successful registration
+
+201
+
+201
+
+Duplicate email
+
+409
+
+409
+
+Invalid login
+
+401
+
+401
+
+Missing token
+
+401
+
+401
+
+Forbidden admin action
+
+403
+
+403
+
+Invalid input
+
+400
+
+400
+
+Invalid ObjectId
+
+400
+
+400
+
+Event not found
+
+404
+
+404
+
+Insufficient seats
+
+400
+
+409
+
+Booking already cancelled
+
+400
+
+409
+
+Duplicate event code
+
+409
+
+409
+
+Database server error
+
+Sometimes 400
+
+500
+
+Important correction in eventController.js
+Your event creation catch block returns:
+
+return res.status(400).json({
+  success: false,
+  message: 'Failed to create event'
+});
+
+This is incorrect for database outages and unexpected server errors.
+
+Instead:
+
+catch (error) {
+  if (error.code === 11000) {
+    return res.status(409).json({
+      success: false,
+      message: 'Event code already exists'
+    });
+  }
+
+  if (error.name === 'ValidationError') {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid event data'
+    });
+  }
+
+  return res.status(500).json({
+    success: false,
+    message: 'Internal server error'
+  });
+}
+
+Apply the same principle to updateEvent and addEventSeats.
+
+For booking conflicts, 409 is more expressive than 400 because the request may be valid but cannot be completed due to the current state of the event.
+
+10. Authentication and middleware review
+authController.js
+Your authentication implementation is reasonably good.
+
+What's working:
+
+Email normalization.
+
+Password hashing with bcrypt.
+
+Duplicate email handling.
+
+JWT creation.
+
+Invalid login returns 401.
+
+Registration doesn't expose password hashes.
+
+Improvements
+1. Handle missing request bodies
+
+Currently:
+
+const { name, email, password } = req.body;
+
+If req.body is undefined, destructuring throws before reaching your try block.
+
+Use:
+
+const { name, email, password } = req.body || {};
+
+Do the same for other controllers.
+
+2. JWT secret validation
+
+Your login checks whether JWT_SECRET exists, which is good.
+
+However, in authMiddleware.js, missing JWT configuration returns 401.
+
+A missing server-side secret is a configuration error, not an invalid user token. Return 500 for that situation.
+
+if (!process.env.JWT_SECRET) {
+  return res.status(500).json({
+    success: false,
+    message: 'Authentication service unavailable'
+  });
+}
+
+Then separately handle missing or invalid tokens with 401.
+
+3. Password validation
+
+Consider adding:
+
+Maximum password length.
+
+A consistent password policy.
+
+Rate limiting on registration and login.
+
+A check that bcrypt's 72-byte input limit is handled intentionally.
+
+authMiddleware.js
+Your JWT verification and role validation are good.
+
+One additional consideration: JWT claims can become stale if a user's account is disabled or their role changes after token issuance.
+
+For a small assessment, your existing implementation is acceptable. For a more robust system, consider checking the current user record when necessary.
+
+roleMiddleware.js
+This is correct:
+
+if (!req.user || !roles.includes(req.user.role)) {
+  return res.status(403).json({
+    success: false,
+    message: 'Access forbidden'
+  });
+}
+
+No major change is required.
+
+11. Additional business-rule edge cases
+These are worth addressing because they can appear in automated tests or interviewer questions.
+
+Edge case
+
+Current implementation
+
+Recommendation
+
+Two users book remaining seats
+
+Atomic decrement
+
+Already handled
+
+Two users cancel same booking
+
+Conditional status update
+
+Use transaction
+
+Booking creation fails
+
+Manual rollback
+
+Use transaction
+
+Cancellation seat restoration fails
+
+Manual status rollback
+
+Use transaction
+
+Event deleted after booking
+
+No explicit policy
+
+Define deletion policy
+
+Event price changes during booking
+
+Price from initial read
+
+Read price within transaction
+
+Event date changes during cancellation
+
+Date checked before status update
+
+Recheck within transaction
+
+Event gets sold out
+
+Seat condition protects booking
+
+Already handled
+
+Event has zero available seats
+
+Booking rejected
+
+Already handled
+
+Duplicate event code
+
+Unique index and duplicate handling
+
+Ensure index exists
+
+User tries cancelling another user's booking
+
+Ownership filter
+
+Already handled
+
+A particularly important issue: deleting events with existing bookings
+Your deleteEvent controller currently performs:
+
+const event = await Event.findByIdAndDelete(req.params.id);
+
+The assessment does not explicitly specify what should happen to existing bookings when an event is deleted.
+
+I recommend defining a policy before implementing this:
+
+Prevent deletion if bookings exist.
+
+Or use a soft-delete/cancelled-event state.
+
+For an assessment, preventing deletion when bookings exist is a straightforward and safe choice.
+
+Otherwise, booking history can contain references to deleted events, and populate('event') will return null.
+
+12. Recommended backend architecture
+Your current controllers contain most of the business logic.
+
+For better maintainability and easier TDD, I recommend separating controllers from services.
+
+Recommended backend structure
+
+
+server/
+├── config/
+│   └── db.js
+├── controllers/
+│   ├── authController.js
+│   ├── eventController.js
+│   └── bookingController.js
+├── services/
+│   ├── authService.js
+│   ├── eventService.js
+│   └── bookingService.js
+├── models/
+│   ├── User.js
+│   ├── Event.js
+│   └── Booking.js
+├── routes/
+│   ├── authRoutes.js
+│   ├── eventRoutes.js
+│   └── bookingRoutes.js
+├── middleware/
+│   ├── authMiddleware.js
+│   ├── roleMiddleware.js
+│   ├── validateObjectId.js
+│   └── errorMiddleware.js
+├── validators/
+│   ├── authValidator.js
+│   ├── eventValidator.js
+│   └── bookingValidator.js
+├── utils/
+│   └── ApiError.js
+├── tests/
+│   ├── auth.test.js
+│   ├── events.test.js
+│   └── bookings.test.js
+└── app.js
+  
+What belongs where?
+Layer
+
+Responsibility
+
+Routes
+
+Define endpoints and middleware
+
+Controllers
+
+Handle HTTP requests and responses
+
+Services
+
+Implement business rules
+
+Models
+
+Define database schemas
+
+Validators
+
+Validate request input
+
+Middleware
+
+Authentication and authorization
+
+Tests
+
+Verify business logic and API behaviour
+
+For example:
+
+Controller:
+
+export const createBooking = async (req, res, next) => {
+  try {
+    const booking = await bookEvent({
+      eventId: req.params.id,
+      userId: req.user.id,
+      ticketCount: req.body.tickets
+    });
+
+    return res.status(201).json({
+      success: true,
+      booking
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+The controller shouldn't need to know how MongoDB transactions work. That belongs in bookingService.js.
+
+13. TDD test cases you should add
+These are the tests I would prioritize before moving to frontend development.
+
+Backend TDD checklist
+
+0/31 verified
+Authentication
+
+
+Register with valid details
+
+Reject duplicate email
+
+Reject invalid email
+
+Reject short password
+
+Reject invalid login credentials
+
+Reject expired or invalid JWT
+
+Reject user accessing admin-only routes
+Events
+
+
+Create event as admin
+
+Reject event creation as normal user
+
+Reject duplicate event code
+
+Update event successfully
+
+Reject duplicate event code during update
+
+Reject invalid MongoDB ObjectId
+
+Return 404 for missing event
+
+Search by name and venue
+
+Search by category, date range and price range
+
+Exclude past events from upcoming events
+Booking
+
+
+Book one ticket successfully
+
+Book multiple tickets successfully
+
+Reject zero, negative and decimal ticket counts
+
+Reject booking exceeding available seats
+
+Reject booking for a past event
+
+Preserve booking-time ticket price
+
+Restore seats after cancellation
+
+Reject cancellation by another user
+
+Reject cancellation after event starts
+
+Reject double cancellation
+
+Handle two concurrent bookings without overselling
+
+Handle two concurrent cancellations without double seat restoration
+
+Rollback both changes when a transaction fails
+
+Allow admin to add seats
+For concurrency tests, use multiple simultaneous requests against a real MongoDB test replica set. Ordinary sequential unit tests will not prove that your implementation prevents race conditions.
+
+14. My recommended order of fixes
+Don't rewrite your entire backend. Most of your existing code can be retained.
+
+Backend improvement plan
+Fix booking and cancellation transactions
+
+Highest priority
+Move both operations into bookingService.js and use MongoDB transactions.
+
+Align API endpoints with the PDF
+
+Update booking, cancellation, search and add-seats routes, including request body fields.
+
+Complete event search
+
+Add upcoming-event filtering, date range and price range.
+
+Improve validation
+
+Centralize ObjectId, event, booking and update validation.
+
+Correct schemas and error handling
+
+Align confirmed/cancelled status and distinguish validation, conflict and server errors.
+
+Write integration tests
+
+Test booking concurrency, cancellation concurrency and failure rollback.
+
+Final verdict
+Your current code is not fundamentally bad. In fact, you have already implemented several things that many beginner MERN projects miss:
+
+Atomic seat decrement.
+
+Conditional cancellation.
+
+Unique event code.
+
+Booking ownership validation.
+
+JWT-based role authorization.
+
+Historical booking price storage.
+
+The biggest weakness is that your booking and cancellation operations are individually atomic in places, but the complete business operations are not yet atomic.
+
+That is the first thing I would fix.
+
+The second priority is matching the exact Incubyte API contract. The third is adding complete search functionality and comprehensive TDD coverage.
+
+My recommendation is to fix the backend before spending time on the React UI.
