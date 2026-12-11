@@ -15,7 +15,8 @@ import {
 } from 'lucide-react'
 import { Route, Routes, useNavigate } from 'react-router-dom'
 import { isAxiosError } from 'axios'
-
+import { ToastContainer } from 'react-toastify'
+import 'react-toastify/dist/ReactToastify.css'
 import { useAuth } from './context/AuthContext'
 import Navbar from './components/Navbar'
 import Footer from './components/Footer'
@@ -493,7 +494,9 @@ function HomePage() {
 
 function App() {
   return (
-    <Routes>
+    <>
+      <Routes>
+
       <Route path="/" element={<HomePage />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
@@ -519,7 +522,19 @@ function App() {
           </div>
         }
       />
-    </Routes>
+      
+          </Routes>
+
+      <ToastContainer
+        position="top-right"
+        autoClose={3000}
+        hideProgressBar={false}
+        newestOnTop
+        closeOnClick
+        pauseOnHover
+        theme="light"
+      />
+    </>
   )
 }
 

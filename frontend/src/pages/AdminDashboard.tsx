@@ -16,6 +16,7 @@ import api from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
+import { toast } from 'react-toastify'
 
 interface Event {
   _id: string
@@ -193,18 +194,15 @@ export default function AdminDashboard() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const handleDelete = async (event: Event) => {
-    if (!window.confirm(`Delete "${event.title}" permanently?`)) {
-      return
-    }
-
+  const handleDelete = (event: Event) => {
+  const deleteEvent = async () => {
     try {
       setError('')
       setMessage('')
 
       await api.delete(`/events/${event._id}`)
 
-      setMessage('Event deleted successfully.')
+      toast.success('Event deleted successfully.')
 
       if (editingId === event._id) {
         resetForm()
@@ -213,8 +211,41 @@ export default function AdminDashboard() {
       await fetchEvents()
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to delete event.'))
+      toast.error(getErrorMessage(err, 'Unable to delete event.'))
     }
   }
+
+  toast(
+    ({ closeToast }) => (
+      <div className="space-y-3">
+        <p className="font-semibold">Delete "{event.title}" permanently?</p>
+        <div className="flex gap-2">
+          <button
+            onClick={() => {
+              closeToast()
+              void deleteEvent()
+            }}
+            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Delete
+          </button>
+
+          <button
+            onClick={closeToast}
+            className="rounded-lg bg-slate-200 px-4 py-2 text-sm font-semibold text-slate-800"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    ),
+    {
+      autoClose: false,
+      closeOnClick: false,
+      draggable: false,
+    },
+  )
+}
 
   const handleAddSeats = async (event: Event) => {
     const count = Number(seatsToAdd[event._id])

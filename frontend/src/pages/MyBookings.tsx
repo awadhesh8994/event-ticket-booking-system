@@ -7,6 +7,7 @@ import api from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
+import { toast } from 'react-toastify'
 
 interface BookingEvent {
   _id: string
@@ -78,11 +79,8 @@ export default function MyBookings() {
     void fetchBookings()
   }, [isAuthenticated, navigate, fetchBookings])
 
-  const handleCancel = async (booking: Booking) => {
-    if (!window.confirm('Are you sure you want to cancel this booking?')) {
-      return
-    }
-
+  const handleCancel = (booking: Booking) => {
+  const cancelBooking = async () => {
     try {
       setCancellingId(booking._id)
       setError('')
@@ -92,18 +90,61 @@ export default function MyBookings() {
         `/bookings/${booking._id}/cancel`,
       )
 
-      setMessage(response.data.message || 'Booking cancelled successfully.')
+      toast.success(
+        response.data.message || 'Booking cancelled successfully.',
+      )
+
       await fetchBookings()
     } catch (err) {
       if (isAxiosError(err)) {
-        setError(err.response?.data?.message || 'Unable to cancel booking.')
+        const errorMessage =
+          err.response?.data?.message || 'Unable to cancel booking.'
+
+        setError(errorMessage)
+        toast.error(errorMessage)
       } else {
         setError('Something went wrong while cancelling the booking.')
+        toast.error('Something went wrong while cancelling the booking.')
       }
     } finally {
       setCancellingId(null)
     }
   }
+
+  toast(
+    ({ closeToast }) => (
+      <div className="space-y-3">
+        <p className="font-semibold">
+          Are you sure you want to cancel this booking?
+        </p>
+
+        <div className="flex gap-2">
+          <button
+            onClick={() => {
+              closeToast()
+              void cancelBooking()
+            }}
+            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Confirm
+          </button>
+
+          <button
+            onClick={closeToast}
+            className="rounded-lg bg-slate-200 px-4 py-2 text-sm font-semibold text-slate-800"
+          >
+            Keep Booking
+          </button>
+        </div>
+      </div>
+    ),
+    {
+      autoClose: false,
+      closeOnClick: false,
+      draggable: false,
+    },
+  )
+}
 
   if (!isAuthenticated) {
     return null
