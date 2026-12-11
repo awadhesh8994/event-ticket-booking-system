@@ -5,6 +5,8 @@ import { CalendarDays, MapPin, Ticket, XCircle, ArrowLeft } from 'lucide-react'
 import { isAxiosError } from 'axios'
 import api from '../services/api'
 import { useAuth } from '../context/AuthContext'
+import Navbar from '../components/Navbar'
+import Footer from '../components/Footer'
 
 interface BookingEvent {
   _id: string
@@ -108,55 +110,49 @@ export default function MyBookings() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-10 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-5xl">
+    <div className="min-h-screen bg-canvas">
+      <Navbar />
+      <div className="mx-auto max-w-5xl px-4 pb-24 pt-10 sm:px-6 lg:px-8">
         <Link
           to="/"
-          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:text-indigo-800"
+          className="mb-8 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 no-underline ring-1 ring-line transition hover:text-brand-600 hover:ring-brand-300"
         >
           <ArrowLeft size={17} />
           Back to Events
         </Link>
 
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-slate-900">
-            My Bookings
-          </h1>
-          <p className="mt-2 text-slate-500">
+        <div className="page-head mb-10">
+          <h1>My bookings</h1>
+          <p className="mt-3 text-lg text-slate-500">
             View and manage your event ticket bookings.
           </p>
         </div>
 
         {message && (
-          <div className="mb-5 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+          <div className="notice notice-success" role="status">
             {message}
           </div>
         )}
 
         {error && (
-          <div className="mb-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div className="notice notice-error" role="alert">
             {error}
           </div>
         )}
 
         {loading ? (
-          <div className="rounded-xl bg-white p-10 text-center text-slate-500 shadow-sm">
-            Loading your bookings...
+          <div className="space-y-5" aria-busy="true">
+            {[0, 1].map((i) => (
+              <div key={i} className="skeleton-card !h-52" />
+            ))}
           </div>
         ) : bookings.length === 0 ? (
-          <div className="rounded-xl bg-white p-10 text-center shadow-sm">
-            <Ticket className="mx-auto mb-4 text-indigo-500" size={42} />
-            <h2 className="text-xl font-semibold text-slate-800">
-              No bookings yet
-            </h2>
-            <p className="mt-2 text-slate-500">
-              You haven't booked any events yet.
-            </p>
-            <Link
-              to="/"
-              className="mt-6 inline-block rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white hover:bg-indigo-700"
-            >
-              Explore Events
+          <div className="message-state empty-state">
+            <Ticket size={42} />
+            <h3>No bookings yet</h3>
+            <p>Book your first event and your tickets will show up here.</p>
+            <Link to="/" className="btn-ink mt-5 no-underline">
+              Explore events
             </Link>
           </div>
         ) : (
@@ -170,44 +166,70 @@ export default function MyBookings() {
               return (
                 <article
                   key={booking._id}
-                  className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+                  className="surface booking-ticket"
                 >
+                  <div
+                    className={`booking-stub ${
+                      booking.status === 'booked' ? '' : 'cancelled'
+                    }`}
+                  >
+                    <b>
+                      {booking.event
+                        ? new Date(booking.event.date).getDate()
+                        : '–'}
+                    </b>
+                    <span>
+                      {booking.event
+                        ? new Date(booking.event.date).toLocaleDateString(
+                            'en-IN',
+                            { month: 'short', year: 'numeric' },
+                          )
+                        : ''}
+                    </span>
+                  </div>
+
+                  <div className="min-w-0 p-5 sm:p-7">
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h2 className="text-xl font-bold text-slate-900">
+                    <div className="min-w-0">
+                      <h2 className="font-display text-2xl font-bold tracking-tight text-ink">
                         {booking.event?.title || 'Event unavailable'}
                       </h2>
-                      <p className="mt-1 text-sm text-slate-500">
+                      <p className="mt-1 break-all text-xs text-slate-400">
                         Booking ID: {booking._id}
                       </p>
                     </div>
 
                     <span
-                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold ${
                         booking.status === 'booked'
-                          ? 'bg-green-100 text-green-700'
-                          : 'bg-red-100 text-red-700'
+                          ? 'bg-[#e6f7ef] text-[#0b6b47]'
+                          : 'bg-[#fdeced] text-[#a1262d]'
                       }`}
                     >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          booking.status === 'booked' ? 'bg-mint' : 'bg-red-500'
+                        }`}
+                      />
                       {booking.status === 'booked' ? 'Confirmed' : 'Cancelled'}
                     </span>
                   </div>
 
                   {booking.event && (
-                    <div className="mt-5 grid gap-3 text-sm text-slate-600 sm:grid-cols-2">
+                    <div className="mt-5 grid gap-3 text-[15px] text-slate-600 sm:grid-cols-2">
                       <p className="flex items-center gap-2">
-                        <CalendarDays size={17} className="text-indigo-500" />
+                        <CalendarDays size={17} className="text-brand-500" />
                         {formatDate(booking.event.date)}
                       </p>
 
                       <p className="flex items-center gap-2">
-                        <MapPin size={17} className="text-indigo-500" />
+                        <MapPin size={17} className="text-brand-500" />
                         {booking.event.venue}
                       </p>
                     </div>
                   )}
 
-                  <div className="mt-5 grid grid-cols-2 gap-4 rounded-lg bg-slate-50 p-4 sm:grid-cols-4">
+                  <div className="mt-6 grid grid-cols-2 gap-5 rounded-2xl bg-canvas p-5 sm:grid-cols-4">
                     <div>
                       <p className="text-xs text-slate-500">Tickets</p>
                       <p className="mt-1 font-semibold text-slate-900">
@@ -243,7 +265,7 @@ export default function MyBookings() {
                         type="button"
                         onClick={() => void handleCancel(booking)}
                         disabled={cancellingId !== null}
-                        className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="inline-flex items-center gap-2 rounded-full border border-red-200 px-5 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <XCircle size={17} />
                         {cancellingId === booking._id
@@ -252,12 +274,14 @@ export default function MyBookings() {
                       </button>
                     </div>
                   )}
+                  </div>
                 </article>
               )
             })}
           </div>
         )}
       </div>
+      <Footer />
     </div>
   )
 }

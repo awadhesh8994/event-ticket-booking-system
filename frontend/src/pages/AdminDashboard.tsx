@@ -14,6 +14,8 @@ import {
 import { isAxiosError } from 'axios'
 import api from '../services/api'
 import { useAuth } from '../context/AuthContext'
+import Navbar from '../components/Navbar'
+import Footer from '../components/Footer'
 
 interface Event {
   _id: string
@@ -248,49 +250,78 @@ export default function AdminDashboard() {
     return null
   }
 
+  const totalSold = events.reduce(
+    (sum, e) => sum + (e.totalSeats - e.availableSeats),
+    0,
+  )
+  const revenue = events.reduce(
+    (sum, e) => sum + (e.totalSeats - e.availableSeats) * e.price,
+    0,
+  )
+
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-7xl">
+    <div className="min-h-screen bg-canvas">
+      <Navbar />
+      <div className="mx-auto max-w-[1240px] px-4 pb-24 pt-10 sm:px-6 lg:px-8">
 
         <Link
           to="/"
-          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:text-indigo-800"
+          className="mb-8 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 no-underline ring-1 ring-line transition hover:text-brand-600 hover:ring-brand-300"
         >
           <ArrowLeft size={17} />
           Back to Homepage
         </Link>
 
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+        <div className="page-head mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900">
-              Admin Dashboard
-            </h1>
-            <p className="mt-2 text-slate-500">
+            <h1>Admin dashboard</h1>
+            <p className="mt-3 text-lg text-slate-500">
               Manage events, tickets and seat availability.
             </p>
           </div>
 
-          <div className="rounded-lg bg-indigo-50 px-4 py-3 text-sm font-semibold text-indigo-700">
+          <div className="rounded-full bg-sun px-5 py-2.5 text-sm font-bold text-ink">
             Admin: {user.name}
           </div>
         </div>
 
+        <div className="mb-10 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="stat-tile">
+            <p>Events</p>
+            <strong>{events.length}</strong>
+          </div>
+          <div className="stat-tile">
+            <p>Upcoming</p>
+            <strong>
+              {events.filter((e) => new Date(e.date) > new Date()).length}
+            </strong>
+          </div>
+          <div className="stat-tile">
+            <p>Tickets sold</p>
+            <strong>{totalSold.toLocaleString('en-IN')}</strong>
+          </div>
+          <div className="stat-tile">
+            <p>Ticket revenue</p>
+            <strong>₹{revenue.toLocaleString('en-IN')}</strong>
+          </div>
+        </div>
+
         {message && (
-          <div className="mb-5 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+          <div className="notice notice-success" role="status">
             {message}
           </div>
         )}
 
         {error && (
-          <div className="mb-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div className="notice notice-error" role="alert">
             {error}
           </div>
         )}
 
         {/* Create / Edit Event Form */}
-        <section className="mb-10 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+        <section className="surface mb-12 p-5 sm:p-8">
           <div className="mb-6 flex items-center justify-between gap-3">
-            <h2 className="text-xl font-bold text-slate-900">
+            <h2 className="text-2xl font-bold tracking-tight text-ink">
               {editingId ? 'Edit Event' : 'Create New Event'}
             </h2>
 
@@ -309,7 +340,7 @@ export default function AdminDashboard() {
           <form onSubmit={handleSubmit} className="grid gap-5 sm:grid-cols-2">
 
             <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-700">
+              <label className="mb-2 block text-sm font-semibold text-ink">
                 Event Title
               </label>
               <input
@@ -317,12 +348,12 @@ export default function AdminDashboard() {
                 value={form.title}
                 onChange={(e) => handleInputChange('title', e.target.value)}
                 placeholder="Enter event title"
-                className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500"
+                className="field"
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-700">
+              <label className="mb-2 block text-sm font-semibold text-ink">
                 Event Code
               </label>
               <input
@@ -330,12 +361,12 @@ export default function AdminDashboard() {
                 value={form.eventCode}
                 onChange={(e) => handleInputChange('eventCode', e.target.value)}
                 placeholder="EVENT2027"
-                className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500"
+                className="field"
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-700">
+              <label className="mb-2 block text-sm font-semibold text-ink">
                 Category
               </label>
               <input
@@ -343,12 +374,12 @@ export default function AdminDashboard() {
                 value={form.category}
                 onChange={(e) => handleInputChange('category', e.target.value)}
                 placeholder="Music, Art, Sports, Technology..."
-                className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500"
+                className="field"
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-700">
+              <label className="mb-2 block text-sm font-semibold text-ink">
                 Venue
               </label>
               <input
@@ -356,12 +387,12 @@ export default function AdminDashboard() {
                 value={form.venue}
                 onChange={(e) => handleInputChange('venue', e.target.value)}
                 placeholder="Enter event venue"
-                className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500"
+                className="field"
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-700">
+              <label className="mb-2 block text-sm font-semibold text-ink">
                 Event Date and Time
               </label>
               <input
@@ -369,12 +400,12 @@ export default function AdminDashboard() {
                 type="datetime-local"
                 value={form.date}
                 onChange={(e) => handleInputChange('date', e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500"
+                className="field"
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-700">
+              <label className="mb-2 block text-sm font-semibold text-ink">
                 Ticket Price (₹)
               </label>
               <input
@@ -385,13 +416,13 @@ export default function AdminDashboard() {
                 value={form.price}
                 onChange={(e) => handleInputChange('price', e.target.value)}
                 placeholder="499"
-                className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500"
+                className="field"
               />
             </div>
 
             {!editingId && (
               <div>
-                <label className="mb-2 block text-sm font-semibold text-slate-700">
+                <label className="mb-2 block text-sm font-semibold text-ink">
                   Total Seats
                 </label>
                 <input
@@ -402,13 +433,13 @@ export default function AdminDashboard() {
                   value={form.totalSeats}
                   onChange={(e) => handleInputChange('totalSeats', e.target.value)}
                   placeholder="100"
-                  className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500"
+                  className="field"
                 />
               </div>
             )}
 
             <div className="sm:col-span-2">
-              <label className="mb-2 block text-sm font-semibold text-slate-700">
+              <label className="mb-2 block text-sm font-semibold text-ink">
                 Description
               </label>
               <textarea
@@ -417,7 +448,7 @@ export default function AdminDashboard() {
                 value={form.description}
                 onChange={(e) => handleInputChange('description', e.target.value)}
                 placeholder="Describe the event..."
-                className="w-full resize-y rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500"
+                className="field resize-y"
               />
             </div>
 
@@ -425,7 +456,7 @@ export default function AdminDashboard() {
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                className="btn-ink"
               >
                 <Plus size={18} />
                 {saving
@@ -439,7 +470,7 @@ export default function AdminDashboard() {
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="rounded-lg border border-slate-300 px-6 py-3 font-semibold text-slate-600 hover:bg-slate-50"
+                  className="rounded-full border border-line px-6 py-3 font-semibold text-slate-600 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
@@ -451,25 +482,27 @@ export default function AdminDashboard() {
         {/* Events List */}
         <section>
           <div className="mb-5 flex items-center justify-between">
-            <h2 className="text-xl font-bold text-slate-900">
-              Manage Events
+            <h2 className="text-2xl font-bold tracking-tight text-ink">
+              Manage events
             </h2>
 
             <button
               type="button"
               onClick={() => void fetchEvents()}
-              className="text-sm font-semibold text-indigo-600 hover:text-indigo-800"
+              className="text-sm font-semibold text-brand-600 hover:text-brand-800"
             >
               Refresh Events
             </button>
           </div>
 
           {loading ? (
-            <div className="rounded-xl bg-white p-10 text-center text-slate-500 shadow-sm">
-              Loading events...
+            <div className="grid gap-5 lg:grid-cols-2" aria-busy="true">
+              {[0, 1].map((i) => (
+                <div key={i} className="skeleton-card !h-96" />
+              ))}
             </div>
           ) : events.length === 0 ? (
-            <div className="rounded-xl bg-white p-10 text-center text-slate-500 shadow-sm">
+            <div className="message-state empty-state">
               No events found. Create your first event above.
             </div>
           ) : (
@@ -477,15 +510,15 @@ export default function AdminDashboard() {
               {events.map((event) => (
                 <article
                   key={event._id}
-                  className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+                  className="surface p-6 transition hover:border-brand-300"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+                      <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700">
                         {event.category}
                       </span>
 
-                      <h3 className="mt-3 text-lg font-bold text-slate-900">
+                      <h3 className="mt-3 text-2xl font-bold leading-tight tracking-tight text-ink">
                         {event.title}
                       </h3>
 
@@ -495,7 +528,7 @@ export default function AdminDashboard() {
                     </div>
 
                     <div className="text-right">
-                      <p className="text-lg font-bold text-indigo-600">
+                      <p className="font-display text-3xl font-bold leading-none tracking-tight text-brand-600">
                         ₹{event.price}
                       </p>
                       <p className="text-xs text-slate-500">Per ticket</p>
@@ -518,7 +551,7 @@ export default function AdminDashboard() {
                     </p>
                   </div>
 
-                  <div className="mt-5 grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-4">
+                  <div className="mt-5 grid grid-cols-2 gap-3 rounded-2xl bg-canvas p-4">
                     <div>
                       <p className="text-xs text-slate-500">Total Seats</p>
                       <p className="mt-1 font-bold text-slate-900">
@@ -528,14 +561,14 @@ export default function AdminDashboard() {
 
                     <div>
                       <p className="text-xs text-slate-500">Available Seats</p>
-                      <p className="mt-1 font-bold text-green-600">
+                      <p className="mt-1 font-bold text-mint">
                         {event.availableSeats}
                       </p>
                     </div>
                   </div>
 
                   {/* Add Seats */}
-                  <div className="mt-5 rounded-lg border border-slate-200 p-4">
+                  <div className="mt-5 rounded-2xl border border-line p-4">
                     <label className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
                       <Users size={17} />
                       Add More Seats
@@ -554,13 +587,13 @@ export default function AdminDashboard() {
                           }))
                         }
                         placeholder="Number of seats"
-                        className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                        className="field min-w-0 flex-1 !rounded-xl !px-3 !py-2 !text-sm"
                       />
 
                       <button
                         type="button"
                         onClick={() => void handleAddSeats(event)}
-                        className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
+                        className="rounded-xl bg-mint px-5 py-2 text-sm font-bold text-white transition hover:brightness-95"
                       >
                         Add
                       </button>
@@ -572,7 +605,7 @@ export default function AdminDashboard() {
                     <button
                       type="button"
                       onClick={() => handleEdit(event)}
-                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-indigo-200 px-4 py-2.5 text-sm font-semibold text-indigo-600 hover:bg-indigo-50"
+                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-brand-200 px-4 py-2.5 text-sm font-semibold text-brand-700 hover:bg-brand-50"
                     >
                       <Pencil size={16} />
                       Edit
@@ -581,7 +614,7 @@ export default function AdminDashboard() {
                     <button
                       type="button"
                       onClick={() => void handleDelete(event)}
-                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50"
+                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50"
                     >
                       <Trash2 size={16} />
                       Delete
@@ -593,6 +626,7 @@ export default function AdminDashboard() {
           )}
         </section>
       </div>
+      <Footer />
     </div>
   )
 }

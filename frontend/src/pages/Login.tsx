@@ -1,7 +1,7 @@
 
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react'
+import { Eye, EyeOff, LockKeyhole, Mail, Ticket } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
 export default function Login() {
@@ -35,29 +35,59 @@ export default function Login() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-950 via-indigo-950 to-purple-950 px-4 py-10">
-      <section className="w-full max-w-md rounded-2xl bg-white p-7 shadow-2xl sm:p-10">
-
-        <Link to="/" className="mb-8 inline-block text-3xl font-extrabold tracking-tight text-indigo-600">
-          Evently<span className="text-purple-500">.</span>
+    <main className="auth-shell">
+      <aside className="auth-aside" aria-hidden="true">
+        <Link to="/" className="relative z-10 inline-flex items-center gap-2.5 font-display text-2xl font-bold tracking-tight text-ink no-underline">
+          <span className="grid h-10 w-10 -rotate-6 place-items-center rounded-xl bg-brand-600 text-white">
+            <Ticket size={22} />
+          </span>
+          Event<span className="-ml-2.5 text-brand-600">ly</span>
         </Link>
 
-        <h1 className="text-3xl font-bold text-slate-900">
+        <div>
+          <h2>Back for more live nights.</h2>
+          <p>Log in to see what is on, pick your seats and manage every ticket in one place.</p>
+        </div>
+
+        <div className="hero-sun" />
+        <div className="hero-ticket">
+          <div className="ticket-main">
+            <div className="ticket-top"><Ticket size={20} /><b>ADMIT ONE</b></div>
+            <div className="ticket-title" style={{ fontSize: 32 }}>Your<br />next event</div>
+            <div className="ticket-fields">
+              <div><small>Gate</small><strong>B</strong></div>
+              <div><small>Row</small><strong>12</strong></div>
+              <div><small>Seat</small><strong>07</strong></div>
+            </div>
+          </div>
+          <div className="ticket-stub"><div className="ticket-barcode" /></div>
+        </div>
+      </aside>
+
+      <div className="auth-panel">
+      <section className="w-full max-w-md">
+
+        <Link to="/" className="mb-10 inline-flex items-center gap-2 font-display text-xl font-bold tracking-tight text-ink no-underline lg:hidden">
+          <span className="grid h-9 w-9 -rotate-6 place-items-center rounded-xl bg-brand-600 text-white"><Ticket size={19} /></span>
+          Event<span className="-ml-2 text-brand-600">ly</span>
+        </Link>
+
+        <h1 className="text-[40px] font-bold leading-none tracking-tight text-ink">
           Welcome back
         </h1>
 
-        <p className="mt-2 text-sm text-slate-500">
+        <p className="mt-3 text-base text-slate-500">
           Log in to discover and book amazing events.
         </p>
 
         {successMessage && (
-          <div className="mt-5 rounded-lg bg-green-50 p-3 text-sm text-green-700">
+          <div className="notice notice-success mt-6 !mb-0" role="status">
             {successMessage}
           </div>
         )}
 
         {error && (
-          <div className="mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-600">
+          <div className="notice notice-error mt-6 !mb-0" role="alert">
             {error}
           </div>
         )}
@@ -65,12 +95,12 @@ export default function Login() {
         <form onSubmit={handleSubmit} className="mt-7 space-y-5">
 
           <div>
-            <label htmlFor="email" className="mb-2 block text-sm font-semibold text-slate-700">
+            <label htmlFor="email" className="mb-2 block text-sm font-semibold text-ink">
               Email address
             </label>
 
             <div className="relative">
-              <Mail className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
+              <Mail className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
 
               <input
                 id="email"
@@ -80,18 +110,18 @@ export default function Login() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 autoComplete="email"
-                className="w-full rounded-lg border border-slate-200 py-3 pl-11 pr-4 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                className="field !py-3.5 !pl-12 !pr-4"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="password" className="mb-2 block text-sm font-semibold text-slate-700">
+            <label htmlFor="password" className="mb-2 block text-sm font-semibold text-ink">
               Password
             </label>
 
             <div className="relative">
-              <LockKeyhole className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
+              <LockKeyhole className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
 
               <input
                 id="password"
@@ -101,14 +131,14 @@ export default function Login() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 autoComplete="current-password"
-                className="w-full rounded-lg border border-slate-200 py-3 pl-11 pr-12 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                className="field !py-3.5 !pl-12 !pr-12"
               />
 
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600"
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-brand-600"
               >
                 {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
               </button>
@@ -118,7 +148,7 @@ export default function Login() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-indigo-600 py-3 font-semibold text-white shadow-lg shadow-indigo-200 transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="btn-ink w-full !py-4 text-base"
           >
             {loading ? 'Logging in...' : 'Log In'}
           </button>
@@ -127,16 +157,17 @@ export default function Login() {
 
         <p className="mt-7 text-center text-sm text-slate-500">
           Don't have an account?{' '}
-          <Link to="/register" className="font-semibold text-indigo-600 hover:text-indigo-800">
+          <Link to="/register" className="font-semibold text-brand-600 underline decoration-brand-200 underline-offset-4 hover:decoration-brand-600">
             Create account
           </Link>
         </p>
 
-        <Link to="/" className="mt-5 block text-center text-sm text-slate-400 hover:text-indigo-600">
+        <Link to="/" className="mt-5 block text-center text-sm text-slate-400 hover:text-brand-600">
           ← Back to home
         </Link>
 
       </section>
+      </div>
     </main>
   )
 }

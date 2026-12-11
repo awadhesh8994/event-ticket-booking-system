@@ -10,6 +10,8 @@ import {
   Trophy,
   Laptop,
   ArrowRight,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react'
 import { Route, Routes, useNavigate } from 'react-router-dom'
 import { isAxiosError } from 'axios'
@@ -168,8 +170,9 @@ function HomePage() {
 
   const formatDate = (date: string) =>
     new Date(date).toLocaleDateString('en-IN', {
+      weekday: 'long',
       day: 'numeric',
-      month: 'short',
+      month: 'long',
       year: 'numeric',
     })
 
@@ -181,9 +184,7 @@ function HomePage() {
         {/* Hero Section */}
         <section className="hero-section" id="home">
           <div className="hero-content">
-            <span className="eyebrow">
-              YOUR NEXT EXPERIENCE STARTS HERE
-            </span>
+            <span className="eyebrow">Your next experience starts here</span>
 
             <h1>
               Discover events.
@@ -201,17 +202,29 @@ function HomePage() {
             </a>
           </div>
 
-          <div className="hero-decoration">
-            <div className="hero-orbit orbit-one" />
-            <div className="hero-orbit orbit-two" />
+          <div className="hero-decoration" aria-hidden="true">
+            <div className="hero-sun" />
 
             <div className="hero-ticket">
-              <Ticket size={100} strokeWidth={1.2} />
-              <span>
-                YOUR
-                <br />
-                NEXT EVENT
-              </span>
+              <div className="ticket-main">
+                <div className="ticket-top">
+                  <Ticket size={22} />
+                  <b>ADMIT ONE</b>
+                </div>
+                <div className="ticket-title">
+                  Your
+                  <br />
+                  next event
+                </div>
+                <div className="ticket-fields">
+                  <div><small>Gate</small><strong>B</strong></div>
+                  <div><small>Row</small><strong>12</strong></div>
+                  <div><small>Seat</small><strong>07</strong></div>
+                </div>
+              </div>
+              <div className="ticket-stub">
+                <div className="ticket-barcode" />
+              </div>
             </div>
 
             <div className="floating-card floating-card-one">
@@ -230,7 +243,6 @@ function HomePage() {
         <section className="events-section" id="events">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">FIND YOUR EXPERIENCE</span>
               <h2>Explore Events</h2>
               <p>Discover something exciting happening around you.</p>
             </div>
@@ -273,20 +285,26 @@ function HomePage() {
 
           {/* Booking Messages */}
           {bookingMessage && (
-            <div className="mb-5 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+            <div className="notice notice-success" role="status">
+              <CheckCircle2 size={18} className="mt-px shrink-0" />
               {bookingMessage}
             </div>
           )}
 
           {bookingError && (
-            <div className="mb-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-600">
+            <div className="notice notice-error" role="alert">
+              <AlertCircle size={18} className="mt-px shrink-0" />
               {bookingError}
             </div>
           )}
 
           {/* Event Loading and Results */}
           {loading ? (
-            <div className="message-state">Loading events...</div>
+            <div className="event-grid" aria-busy="true" aria-label="Loading events">
+              {[0, 1, 2].map((i) => (
+                <div className="skeleton-card" key={i} />
+              ))}
+            </div>
           ) : error ? (
             <div className="message-state error-state">
               {error}
@@ -306,19 +324,41 @@ function HomePage() {
                 const selectedCount = ticketCounts[event._id] || 1
                 const isSoldOut = event.availableSeats <= 0
                 const hasStarted = new Date(event.date) <= new Date()
+                const seatPercent = Math.max(
+                  0,
+                  Math.min(
+                    100,
+                    (event.availableSeats / Math.max(event.totalSeats, 1)) * 100,
+                  ),
+                )
+                const seatState = isSoldOut
+                  ? 'out'
+                  : seatPercent <= 20
+                    ? 'low'
+                    : ''
 
                 return (
                   <article className="event-card" key={event._id}>
-                    <div className="event-card-art">
+                    <div
+                      className="event-card-art"
+                      data-category={event.category.trim().toLowerCase()}
+                    >
                       <span className="event-category">
                         {event.category}
                       </span>
 
-                      <Ticket size={54} strokeWidth={1.1} />
-
                       <span className="event-code">
                         {event.eventCode}
                       </span>
+
+                      <div className="event-day" aria-hidden="true">
+                        <b>{new Date(event.date).getDate()}</b>
+                        <span>
+                          {new Date(event.date).toLocaleDateString('en-IN', {
+                            month: 'short',
+                          })}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="event-card-content">
@@ -349,13 +389,25 @@ function HomePage() {
                           </strong>
                         </div>
 
-                        <span className="seats-label">
-                          {event.availableSeats} seats left
-                        </span>
+                        <div className="seats-meter">
+                          <span className={`seats-label ${seatState}`}>
+                            {isSoldOut
+                              ? 'Sold out'
+                              : seatState === 'low'
+                                ? `Only ${event.availableSeats} left`
+                                : `${event.availableSeats} seats left`}
+                          </span>
+                          <div className="seats-track">
+                            <div
+                              className={`seats-fill ${seatState}`}
+                              style={{ width: `${seatPercent}%` }}
+                            />
+                          </div>
+                        </div>
                       </div>
 
                       {/* Ticket Quantity and Booking */}
-                      <div className="mt-4 flex items-center gap-3">
+                      <div className="book-row">
                         <select
                           aria-label={`Ticket quantity for ${event.title}`}
                           value={selectedCount}
@@ -366,7 +418,7 @@ function HomePage() {
                             }))
                           }
                           disabled={isSoldOut || hasStarted}
-                          className="w-28 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-100"
+                          className="qty-select"
                         >
                           {Array.from(
                             {
@@ -391,7 +443,7 @@ function HomePage() {
                             hasStarted ||
                             bookingLoading === event._id
                           }
-                          className="flex-1 rounded-lg bg-indigo-600 px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-400"
+                          className="book-button"
                         >
                           {bookingLoading === event._id
                             ? 'Booking...'
@@ -403,9 +455,14 @@ function HomePage() {
                         </button>
                       </div>
 
-                      <p className="mt-2 text-right text-xs text-slate-500">
-                        Total: ₹
-                        {(event.price * selectedCount).toLocaleString('en-IN')}
+                      <p className="book-total">
+                        Total{' '}
+                        <b>
+                          ₹
+                          {(event.price * selectedCount).toLocaleString(
+                            'en-IN',
+                          )}
+                        </b>
                       </p>
                     </div>
                   </article>
@@ -418,8 +475,8 @@ function HomePage() {
         {/* Bottom Banner */}
         <section className="bottom-banner" id="about">
           <div>
-            <span className="eyebrow">MAKE IT HAPPEN</span>
-            <h2>Life is better with experiences.</h2>
+            <span className="eyebrow">Make it happen</span>
+            <h2>Life is better live.</h2>
             <p>Find your next event and make every moment count.</p>
           </div>
 
@@ -446,8 +503,19 @@ function App() {
       <Route
         path="*"
         element={
-          <div className="p-10 text-center">
-            404 - Page not found
+          <div className="grid min-h-screen place-items-center px-6 text-center">
+            <div>
+              <p className="font-display text-[clamp(96px,22vw,220px)] font-bold leading-none tracking-tighter text-brand-600">
+                404
+              </p>
+              <h1 className="mt-2 text-3xl font-bold">This page left early.</h1>
+              <p className="mt-2 text-slate-500">
+                The link may be broken, or the page may have moved.
+              </p>
+              <a href="/" className="btn-ink mt-8 no-underline">
+                Back to events
+              </a>
+            </div>
           </div>
         }
       />
