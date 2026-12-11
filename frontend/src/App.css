@@ -579,3 +579,74 @@
   .booking-stub b { font-size: 40px; }
 }
 
+
+/* Booking confirmation toast */
+
+.booking-confirm-toast {
+  width: 100%;
+  padding: 4px 2px;
+}
+
+.booking-confirm-toast > strong {
+  display: block;
+  font-size: 16px;
+  color: #171717;
+  margin-bottom: 7px;
+}
+
+.booking-confirm-toast > p {
+  font-size: 13px;
+  color: #666;
+  margin: 5px 0;
+}
+
+.booking-confirm-details {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #f6f6f8;
+  border-radius: 9px;
+  padding: 11px 12px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+
+.booking-confirm-details strong {
+  color: #635bff;
+  font-size: 15px;
+}
+
+.booking-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 14px;
+}
+
+.booking-confirm-actions button {
+  border: none;
+  border-radius: 8px;
+  padding: 9px 13px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.booking-cancel-btn {
+  background: #f0f0f0;
+  color: #444;
+}
+
+.booking-cancel-btn:hover {
+  background: #e5e5e5;
+}
+
+.booking-confirm-btn {
+  background: #635bff;
+  color: white;
+}
+
+.booking-confirm-btn:hover {
+  background: #5148e5;
+}

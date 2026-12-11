@@ -13,9 +13,9 @@ import {
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react'
-import { Route, Routes, useNavigate } from 'react-router-dom'
+import { Route, Routes, useNavigate, useLocation } from 'react-router-dom'
 import { isAxiosError } from 'axios'
-import { ToastContainer } from 'react-toastify'
+import { ToastContainer, toast } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 import { useAuth } from './context/AuthContext'
 import Navbar from './components/Navbar'
@@ -25,6 +25,7 @@ import Login from './pages/Login'
 import Register from './pages/Register'
 import MyBookings from './pages/MyBookings'
 import AdminDashboard from './pages/AdminDashboard'
+import About from './pages/About'
 
 import api from './services/api'
 import './App.css'
@@ -114,6 +115,78 @@ function HomePage() {
     void fetchEvents(search, selectedCategory)
   }
 
+
+const confirmBooking = (event: Event) => {
+  if (!isAuthenticated) {
+    navigate('/login')
+    return
+  }
+
+  const ticketCount = ticketCounts[event._id] || 1
+
+  if (
+    !Number.isInteger(ticketCount) ||
+    ticketCount < 1 ||
+    ticketCount > event.availableSeats
+  ) {
+    setBookingError('Please select a valid number of tickets.')
+    setBookingMessage('')
+    return
+  }
+
+  if (new Date(event.date) <= new Date()) {
+    setBookingError('This event has already started.')
+    setBookingMessage('')
+    return
+  }
+
+  toast(
+    ({ closeToast }) => (
+      <div className="booking-confirm-toast">
+        <strong>Confirm your booking</strong>
+
+        <p>{event.title}</p>
+
+        <div className="booking-confirm-details">
+          <span>{ticketCount} {ticketCount === 1 ? 'ticket' : 'tickets'}</span>
+          <strong>
+            ₹{(event.price * ticketCount).toLocaleString('en-IN')}
+          </strong>
+        </div>
+
+        <p>Would you like to proceed with this booking?</p>
+
+        <div className="booking-confirm-actions">
+          <button
+            type="button"
+            className="booking-cancel-btn"
+            onClick={closeToast}
+          >
+            Cancel
+          </button>
+
+          <button
+            type="button"
+            className="booking-confirm-btn"
+            onClick={() => {
+              closeToast()
+              void handleBooking(event)
+            }}
+          >
+            Confirm Booking
+          </button>
+        </div>
+      </div>
+    ),
+    {
+      autoClose: false,
+      closeOnClick: false,
+      draggable: false,
+    },
+  )
+}
+
+
   const handleBooking = async (event: Event) => {
     if (!isAuthenticated) {
       navigate('/login')
@@ -179,7 +252,7 @@ function HomePage() {
 
   return (
     <div className="app">
-      <Navbar />
+      
 
       <main>
         {/* Hero Section */}
@@ -438,7 +511,7 @@ function HomePage() {
 
                         <button
                           type="button"
-                          onClick={() => void handleBooking(event)}
+                          onClick={() => confirmBooking(event)}
                           disabled={
                             isSoldOut ||
                             hasStarted ||
@@ -486,15 +559,18 @@ function HomePage() {
           </a>
         </section>
       </main>
-
-      <Footer />
     </div>
   )
 }
 
 function App() {
+
+    const location = useLocation()
+
+    const hideLayout = ['/login', '/register'].includes(location.pathname)
   return (
     <>
+    {!hideLayout && <Navbar />}
       <Routes>
 
       <Route path="/" element={<HomePage />} />
@@ -502,6 +578,7 @@ function App() {
       <Route path="/register" element={<Register />} />
       <Route path="/my-bookings" element={<MyBookings />} />
       <Route path="/admin" element={<AdminDashboard />} />
+      <Route path="/about" element={<About />} />
 
       <Route
         path="*"
@@ -524,6 +601,7 @@ function App() {
       />
       
           </Routes>
+          {!hideLayout && <Footer />}
 
       <ToastContainer
         position="top-right"

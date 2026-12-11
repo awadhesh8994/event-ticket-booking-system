@@ -63,9 +63,9 @@ export default function Navbar() {
             </Link>
           )}
 
-          <a href="/#about" className="rounded-full px-4 py-2 text-[15px] font-semibold text-slate-600 no-underline transition hover:bg-slate-100 hover:text-ink">
+          <Link to="/about" className="rounded-full px-4 py-2 text-[15px] font-semibold text-slate-600 no-underline transition hover:bg-slate-100 hover:text-ink">
             About
-          </a>
+          </Link>
         </nav>
 
         {/* Desktop Actions */}

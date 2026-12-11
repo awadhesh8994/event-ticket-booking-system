@@ -26,7 +26,7 @@ export default function Footer() {
         <nav className="flex flex-wrap gap-x-6 gap-y-2 text-[15px] font-semibold text-slate-600">
           <a href="/#events" className="no-underline hover:text-brand-600">Explore events</a>
           <Link to="/my-bookings" className="no-underline hover:text-brand-600">My bookings</Link>
-          <a href="/#about" className="no-underline hover:text-brand-600">About</a>
+          <Link to="/about" className="no-underline hover:text-brand-600">About</Link>
         </nav>
       </div>
 
