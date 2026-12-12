@@ -38,8 +38,8 @@ const bookingSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['booked', 'cancelled'],
-      default: 'booked'
+      enum: ['confirmed', 'cancelled'],
+      default: 'confirmed'
     }
   },
   {

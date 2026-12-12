@@ -2,7 +2,6 @@
 import express from 'express';
 
 import {
-  createBooking,
   getMyBookings,
   cancelBooking
 } from '../controllers/bookingController.js';
@@ -14,10 +13,10 @@ const router = express.Router();
 // All booking routes require login
 router.use(authMiddleware);
 
-router.post('/', createBooking);
+// GET /api/bookings/me
+router.get('/me', getMyBookings);
 
-router.get('/my', getMyBookings);
-
-router.patch('/:id/cancel', cancelBooking);
+// POST /api/bookings/:id/cancel
+router.post('/:id/cancel', cancelBooking);
 
 export default router;

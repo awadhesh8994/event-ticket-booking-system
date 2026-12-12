@@ -4,11 +4,11 @@ import Event from '../models/Event.js';
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Get all events and search events
+// Get all upcoming events (events whose date/time has not passed)
 export const getEvents = async (req, res) => {
   try {
     const { search, category } = req.query;
-    const filter = {};
+    const filter = { date: { $gt: new Date() } };
 
     if (typeof search === 'string' && search.trim()) {
       const safeSearch = escapeRegex(search.trim());
@@ -36,6 +36,87 @@ export const getEvents = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Failed to fetch events'
+    });
+  }
+};
+
+// Search events: GET /api/events/search
+// Query params: name, venue, category, startDate, endDate, minPrice, maxPrice
+export const searchEvents = async (req, res) => {
+  const { name, venue, category, startDate, endDate, minPrice, maxPrice } =
+    req.query;
+  const filter = {};
+
+  const addTextFilter = (field, value) => {
+    if (typeof value === 'string' && value.trim()) {
+      filter[field] = { $regex: escapeRegex(value.trim()), $options: 'i' };
+    }
+  };
+  addTextFilter('title', name);
+  addTextFilter('venue', venue);
+  addTextFilter('category', category);
+
+  // Date range
+  if (startDate || endDate) {
+    filter.date = {};
+    if (startDate) {
+      const start = new Date(startDate);
+      if (Number.isNaN(start.getTime())) {
+        return res.status(400).json({
+          success: false,
+          message: 'startDate must be a valid date'
+        });
+      }
+      filter.date.$gte = start;
+    }
+    if (endDate) {
+      const end = new Date(endDate);
+      if (Number.isNaN(end.getTime())) {
+        return res.status(400).json({
+          success: false,
+          message: 'endDate must be a valid date'
+        });
+      }
+      filter.date.$lte = end;
+    }
+  }
+
+  // Price range
+  if (minPrice !== undefined || maxPrice !== undefined) {
+    filter.price = {};
+    if (minPrice !== undefined) {
+      const min = Number(minPrice);
+      if (minPrice === '' || !Number.isFinite(min)) {
+        return res.status(400).json({
+          success: false,
+          message: 'minPrice must be a valid number'
+        });
+      }
+      filter.price.$gte = min;
+    }
+    if (maxPrice !== undefined) {
+      const max = Number(maxPrice);
+      if (maxPrice === '' || !Number.isFinite(max)) {
+        return res.status(400).json({
+          success: false,
+          message: 'maxPrice must be a valid number'
+        });
+      }
+      filter.price.$lte = max;
+    }
+  }
+
+  try {
+    const events = await Event.find(filter).sort({ date: 1 });
+    return res.status(200).json({
+      success: true,
+      count: events.length,
+      events
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to search events'
     });
   }
 };
@@ -229,7 +310,7 @@ export const updateEvent = async (req, res) => {
 
 // Add seats to an event (admin only; route enforces role)
 export const addEventSeats = async (req, res) => {
-  const { seatsToAdd } = req.body;
+  const seatsToAdd = req.body.seats;
 
   if (!isValidId(req.params.id)) {
     return res.status(400).json({
@@ -241,7 +322,7 @@ export const addEventSeats = async (req, res) => {
   if (!Number.isInteger(seatsToAdd) || seatsToAdd < 1) {
     return res.status(400).json({
       success: false,
-      message: 'seatsToAdd must be a positive integer'
+      message: 'seats must be a whole number of at least 1'
     });
   }
 

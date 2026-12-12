@@ -4,9 +4,10 @@ import Event from '../models/Event.js';
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
-// Create a new booking
+// Create a new booking (POST /api/events/:id/book, body: { "tickets": 2 })
 export const createBooking = async (req, res) => {
-  const { eventId, ticketCount } = req.body;
+  const eventId = req.params.id;
+  const ticketCount = req.body.tickets;
 
   if (!isValidId(eventId)) {
     return res.status(400).json({
@@ -18,7 +19,7 @@ export const createBooking = async (req, res) => {
   if (!Number.isInteger(ticketCount) || ticketCount < 1) {
     return res.status(400).json({
       success: false,
-      message: 'Ticket count must be a positive integer'
+      message: 'tickets must be a whole number of at least 1'
     });
   }
 
@@ -127,7 +128,7 @@ export const cancelBooking = async (req, res) => {
       });
     }
 
-    if (booking.status !== 'booked') {
+    if (booking.status !== 'confirmed') {
       return res.status(400).json({
         success: false,
         message: 'Booking is already cancelled'
@@ -154,7 +155,7 @@ export const cancelBooking = async (req, res) => {
       {
         _id: booking._id,
         user: req.user.id,
-        status: 'booked'
+        status: 'confirmed'
       },
       { $set: { status: 'cancelled' } },
       { returnDocument: 'after' }
@@ -185,7 +186,7 @@ export const cancelBooking = async (req, res) => {
       // Revert booking status if seat restoration did not succeed.
       await Booking.findOneAndUpdate(
         { _id: booking._id, status: 'cancelled' },
-        { $set: { status: 'booked' } }
+        { $set: { status: 'confirmed' } }
       );
       return res.status(409).json({
         success: false,
