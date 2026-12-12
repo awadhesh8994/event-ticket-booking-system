@@ -50,28 +50,27 @@ A full-stack event ticket booking application built using the MERN stack. Users 
 ## Project Structure
 
 event-ticket-booking-system/
-|
-|-- backend/
-|   |-- src/
-|   |-- tests/
-|   |-- .env.example
-|   |-- package.json
-|   `-- README.md
-|
-|-- frontend/
-|   |-- src/
-|   |-- public/
-|   |-- package.json
-|   `-- README.md
-|
-|-- prompts/
-|   `-- AI conversation records
-|
-|-- screenshots/
-|   `-- Application screenshots
-|
-`-- README.md
-```
+│
+├── backend/
+│   ├── src/
+│   ├── tests/
+│   ├── .env.example
+│   ├── package.json
+│   └── README.md
+│
+├── frontend/
+│   ├── src/
+│   ├── public/
+│   ├── package.json
+│   └── README.md
+│
+├── prompts/
+│   └── AI conversation records
+│
+├── screenshots/
+│   └── Application screenshots
+│
+└── README.md
 
 *The structure above shows the main project areas. The exact contents of `src` may vary.*
 
