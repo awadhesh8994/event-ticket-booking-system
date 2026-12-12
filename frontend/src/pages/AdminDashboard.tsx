@@ -257,9 +257,9 @@ export default function AdminDashboard() {
       setError('')
       setMessage('')
 
-      const response = await api.patch(
-        `/events/${event._id}/seats`,
-        { seatsToAdd: count },
+      const response = await api.post(
+        `/events/${event._id}/add-seats`,
+        { seats: count },
       )
 
       setMessage(response.data.message || 'Seats added successfully.')

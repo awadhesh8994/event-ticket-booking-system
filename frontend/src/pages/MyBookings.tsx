@@ -21,7 +21,7 @@ interface Booking {
   pricePerTicket: number
   totalPrice: number
   bookingDate: string
-  status: 'booked' | 'cancelled'
+  status: 'confirmed' | 'cancelled'
   event: BookingEvent | null
 }
 
@@ -55,7 +55,7 @@ export default function MyBookings() {
       setLoading(true)
       setError('')
 
-      const response = await api.get('/bookings/my')
+      const response = await api.get('/bookings/me')
       setBookings(response.data.bookings ?? [])
     } catch (err) {
       if (isAxiosError(err)) {
@@ -84,7 +84,7 @@ export default function MyBookings() {
       setError('')
       setMessage('')
 
-      const response = await api.patch(
+      const response = await api.post(
         `/bookings/${booking._id}/cancel`,
       )
 
@@ -197,7 +197,7 @@ export default function MyBookings() {
           <div className="space-y-5">
             {bookings.map((booking) => {
               const canCancel =
-                booking.status === 'booked' &&
+                booking.status === 'confirmed' &&
                 booking.event !== null &&
                 new Date(booking.event.date).getTime() > Date.now()
 
@@ -208,7 +208,7 @@ export default function MyBookings() {
                 >
                   <div
                     className={`booking-stub ${
-                      booking.status === 'booked' ? '' : 'cancelled'
+                      booking.status === 'confirmed' ? '' : 'cancelled'
                     }`}
                   >
                     <b>
@@ -239,17 +239,17 @@ export default function MyBookings() {
 
                     <span
                       className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold ${
-                        booking.status === 'booked'
+                        booking.status === 'confirmed'
                           ? 'bg-[#e6f7ef] text-[#0b6b47]'
                           : 'bg-[#fdeced] text-[#a1262d]'
                       }`}
                     >
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
-                          booking.status === 'booked' ? 'bg-mint' : 'bg-red-500'
+                          booking.status === 'confirmed' ? 'bg-mint' : 'bg-red-500'
                         }`}
                       />
-                      {booking.status === 'booked' ? 'Confirmed' : 'Cancelled'}
+                      {booking.status === 'confirmed' ? 'Confirmed' : 'Cancelled'}
                     </span>
                   </div>
 

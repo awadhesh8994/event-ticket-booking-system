@@ -74,19 +74,43 @@ function HomePage() {
       setLoading(true)
       setError('')
 
-      const params: Record<string, string> = {}
+      const term = searchTerm.trim()
+      const categoryParam: Record<string, string> =
+        selectedCategory !== 'All Events' ? { category: selectedCategory } : {}
 
-      if (searchTerm.trim()) {
-        params.search = searchTerm.trim()
+      let fetched: Event[] = []
+
+      if (!term && selectedCategory === 'All Events') {
+        // No filters: list all upcoming events
+        const response = await api.get('/events')
+        fetched = response.data.events ?? []
+      } else if (!term) {
+        // Category filter only
+        const response = await api.get('/events/search', {
+          params: categoryParam,
+        })
+        fetched = response.data.events ?? []
+      } else {
+        // The search box matches event name OR venue, so query both
+        // and merge the results (de-duplicated by id).
+        const [byName, byVenue] = await Promise.all([
+          api.get('/events/search', { params: { name: term, ...categoryParam } }),
+          api.get('/events/search', { params: { venue: term, ...categoryParam } }),
+        ])
+        const merged = new Map<string, Event>()
+        for (const ev of [
+          ...(byName.data.events ?? []),
+          ...(byVenue.data.events ?? []),
+        ] as Event[]) {
+          merged.set(ev._id, ev)
+        }
+        fetched = [...merged.values()].sort(
+          (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+        )
       }
 
-      if (selectedCategory !== 'All Events') {
-        params.category = selectedCategory
-      }
-
-      const response = await api.get('/events', { params })
-
-      const upcomingEvents = (response.data.events ?? []).filter(
+      // /events/search also returns past events, so keep only upcoming ones
+      const upcomingEvents = fetched.filter(
         (event: Event) => new Date(event.date) > new Date(),
       )
 
@@ -216,9 +240,8 @@ const confirmBooking = (event: Event) => {
       setBookingMessage('')
       setBookingError('')
 
-      await api.post('/bookings', {
-        eventId: event._id,
-        ticketCount,
+      await api.post(`/events/${event._id}/book`, {
+        tickets: ticketCount,
       })
 
       setBookingMessage(
